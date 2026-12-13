@@ -10,6 +10,7 @@
     "loginImageUrl": "/backgrounds/v.png",
     "servericon": "https://mydomain/ [dev badge icon]"
   },
+  "voice": { "provider": "jitsi" },
   "jitsi": {
     "domain": "mydomain [jitsi domain here ex jitsi.org no ports no https://]",
     "embeddomain": "https://mydomain/ [jitsi domain here ex jitsi.org can have ports no https://]",
@@ -33,5 +34,11 @@
         }
       }
     }
-  }
+  },
+  "livekit": {
+  "url": "wss://mydomain.com",
+  "screenShare": { "width": 1920, "height": 1080, "frameRate": 30, "maxBitrate": 5000000 },
+  "camera": { "width": 1280, "height": 720, "frameRate": 30 },
+  "speaking": { "threshold": 0.015, "holdMs": 250 }
+}
 }
