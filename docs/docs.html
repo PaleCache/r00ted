@@ -287,6 +287,7 @@
     <a href="#bots">Bots</a>
     <a href="#xp">XP System</a>
     <a href="#pwa">PWA</a>
+    <a href="#updating">Update Packages</a>
     <a href="#support">Support Development</a>
   </nav>
 
@@ -299,7 +300,7 @@
         <div><b>OS</b>Linux (recommended)</div>
         <div><b>Runtime</b>Node.js with npm installed</div>
         <div><b>Reverse proxy</b>Nginx (or similar)</div>
-        <div><b>Voice</b>A working Jitsi Meet instance - can be your own or a public one that has email login disabled</div>
+        <div><b>Voice</b>A working Jitsi Meet or livekit instance - can be your own or a public one that has email login disabled</div>
         <div><b>Domain</b>A domain or subdomain (DuckDNS works) for HTTPS</div>
         <div><b>Patience</b>I cant help with that :)</div>
       </div>
@@ -322,11 +323,14 @@ npm install</pre>
       <h2><span class="num">03</span> Configuration</h2>
       <p class="lede">Before starting the server, configure the following files:</p>
       <ul>
+        <div class="note"><strong>chatPassword</strong> is a single shared password, anyone who knows it can join your server. Treat it like a key, not a username/password pair.</div>
+        <div class="note"><strong>Voice server</strong> The original choice for the voice server was jitsi meet due to my own personal setup but since then i moved to livekit which has better support for voice calls screenshares etc... so i suggest using livekit its easy to setup and requires the same amount of ports as jitsi</div>
         <li><code>config/server-config.json</code></li>
         <li><code>app/configs/appconfig.json</code> - desktop app only</li>
-         <li><code>Jitsi Meet Info</code> - for public ones you only need their config to get the required info (ex. https://example.com/config.js) , or just host you own and get that info from your config</li>
+         <li><code>Jitsi Meet Info (If you choose to use it)</code> - for public ones you only need their config to get the required info (ex. https://example.com/config.js) , or just host you own and get that info from your config</li>
+         <li><code>Livekit Info (If you choose to use it)</code> - Simply download Livekit server from https://github.com/livekit/livekit/releases and setup the server config open ports and serve it behind nginx, then in the .env file in the config folder set LIVEKIT_API_KEY= and LIVEKIT_API_SECRET= </li>
       </ul>
-      <div class="note"><strong>chatPassword</strong> is a single shared password, anyone who knows it can join your server. Treat it like a key, not a username/password pair.</div>
+
       <ul>
         <li><code>klipyApiKey</code> - The api key from klipy (currently using a testing one).</li>
         <li><code>chatPassword</code> - The password users will need to join the server.</li>
@@ -336,6 +340,7 @@ npm install</pre>
         <li><code>backgroundImageUrl</code> - Points to the default background image, you can change it to whatever you like or use the provided one.</li>
         <li><code>loginImageUrl</code> - Points to the login page image, you can change it to whatever you like or use the provided one.</li>
         <li><code>servericon</code> - The server icon, used for the developer badge. It looks for <code>r00ted.png</code> in the public folder.</li>
+        <li><code>"voice": { "provider": "jitsi" },</code> - Voice provider could be jitsi or livekit</li>
         <li><code>domain</code> - The jitsi meet domain (ex. <code>mysite</code>), no <code>.com</code> or ports etc, just the actual domain.</li>
         <li><code>embeddomain</code> - The domain for the embed voice call if you want to use one (ex. <code>example.com</code>, no https). It embeds the jitsi call in r00ted (requires crossorigin rules to allow embed).</li>
         <li><code>externalApiUrl</code> - Link to your jitsi meet external api <code>https://example.com/external_api.js</code> (required for voice calls).</li>
@@ -349,6 +354,11 @@ npm install</pre>
         <li><code>startWithAudioMuted</code> - Sets if the user should be muted automatically when they join.</li>
         <li><code>startWithVideoMuted</code> - Sets if the user's video should be automatically disabled on join.</li>
         <li><code>constraints</code> - Screen share settings.</li>
+        <li><code>livekit</code> - Livekit settings.</li>
+        <li><code>url</code> - wss://mydomain.com.</li>
+        <li><code>screenShare</code> - "width": 1920, "height": 1080, "frameRate": 30, "maxBitrate": 5000000 </li>
+        <li><code>camera</code> - "width": 1280, "height": 720, "frameRate": 30 </li>
+        <li><code>speaking</code> - "threshold": 0.015, "holdMs": 250 </li>
       </ul>
       <div class="configInfo">
         <div class="code-block">
@@ -364,6 +374,7 @@ npm install</pre>
     "loginImageUrl": "/backgrounds/v.png",
     "servericon": "https://mydomain/ [dev badge icon]"
   },
+  "voice": { "provider": "jitsi" },
   "jitsi": {
     "domain": "mydomain [jitsi domain here ex jitsi.org no ports no https://]",
     "embeddomain": "https://mydomain/ [jitsi domain here ex jitsi.org can have ports no https://]",
@@ -387,7 +398,13 @@ npm install</pre>
         }
       }
     }
-  }
+  },
+  "livekit": {
+  "url": "wss://mydomain.com",
+  "screenShare": { "width": 1920, "height": 1080, "frameRate": 30, "maxBitrate": 5000000 },
+  "camera": { "width": 1280, "height": 720, "frameRate": 30 },
+  "speaking": { "threshold": 0.015, "holdMs": 250 }
+}
 }
 
          </pre>
@@ -642,10 +659,19 @@ VAPID_PUBLIC_KEY=</pre>
   </div>
 </div>
 
+<div id="updating" class="doc-section">
+      <h2><span class="num">11</span>Update Packages</h2>
+      <div class="code-block">
+        <div class="bar"><span>Check for updates</span></div>
+        <pre>npm audit</pre>
+        <div class="bar"><span>Update without breaking things</span></div>
+        <pre>npm audit fix</pre>
 
+      </div>
+    </div>
 
     <div id="support" class="doc-section">
-      <h2><span class="num">09</span> Support Development</h2>
+      <h2><span class="num">12</span> Support Development</h2>
       <p class="lede">If R00TED is useful to you, XMR donations are welcome.</p>
       <div class="code-block">
         <div class="bar"><span>monero (xmr)</span></div>
