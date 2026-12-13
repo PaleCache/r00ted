@@ -26,11 +26,31 @@ const reactionRateLimit = new Map();
 const REACTION_RATE_LIMIT = 500;
 const DICE_BONUS_MAX_WIN_CHANCE = 91;
 const chickenSessions = new Map();
+ const soundLastPlay = new Map();
 require('dotenv').config({ path: './config/.env' });
 const webpush = require('web-push');
 const LIBRARY_ROOT = path.resolve(path.join(__dirname, "public", "library"));
 const LIBRARY_EXTS = [".zip", ".7z", ".bin", ".gba", ".gb", ".gbc", ".nes", ".sfc", ".smc", ".n64", ".z64", ".iso", ".chd"];
 const { safeRequest } = require("./safe-fetch");
+const DRAW_MAX_STROKES = 1500;
+const DRAW_MAX_PTS = 4000;
+const DRAW_TOOLS = new Set(["brush","pencil","marker","airbrush","eraser","line","arrow","rect","ellipse","triangle","diamond","star","fill","text"]);
+const DRAW_SHAPES = new Set(["line","arrow","rect","ellipse","triangle","diamond","star"]);
+const DRAW_INSTANT = new Set(["fill","text"]);
+let drawStrokes = [];
+const drawRedo = new Map(); 
+
+function drawCleanPts(arr, max) {
+  const out = [];
+  if (!Array.isArray(arr)) return out;
+  for (const p of arr.slice(0, max)) {
+    if (!Array.isArray(p)) continue;
+    const x = Number(p[0]), y = Number(p[1]);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    out.push([Math.max(0, Math.min(1, x)), Math.max(0, Math.min(1, y))]);
+  }
+  return out;
+}
 const ALLOWED_UPLOAD_EXT = {
   "image/png": ".png",
   "image/jpeg": ".jpg",
@@ -119,11 +139,21 @@ try {
   process.exit(1);
 }
 
-function signSession(userId) {
-  return crypto.createHmac("sha256", SESSION_SECRET).update(userId).digest("hex").slice(0, 32);
-}
+
+const sessions = require("./sessions")({
+  file: path.join(__dirname, "data/sessions.json"),
+  legacySession: (id, tok) => verifyLegacySession(id, tok),
+  legacyGate: (tok) => safeEqual(tok, CHAT_PASSWORD),
+});
+const signSession = (userId) => sessions.issueSession(userId);
+const verifySession = (userId, token) => sessions.verifySession(userId, token);
 
 const B32 = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+function safeEqual(a, b) {
+  const ha = crypto.createHash("sha256").update(String(a ?? "")).digest();
+  const hb = crypto.createHash("sha256").update(String(b ?? "")).digest();
+  return crypto.timingSafeEqual(ha, hb);
+}
 function b32(buf, len) {
   let out = "", bits = 0, val = 0;
   for (const byte of buf) {
@@ -148,7 +178,7 @@ function idFromLoginKey(raw) {
   return null;
 }
 
-function verifySession(userId, sessionToken) {
+function verifyLegacySession(userId, sessionToken) {
   if (!userId || !sessionToken) return false;
   try {
     const full = crypto.createHmac("sha256", SESSION_SECRET).update(userId).digest("hex");
@@ -362,8 +392,17 @@ try {
   console.error(`   Reason: ${err.message}`);
   process.exit(1);
 }
-if (!serverConfig.jitsi || !serverConfig.jitsi.domain || !serverConfig.jitsi.roomName) {
-  console.error('❌ Missing required Jitsi config in server-config.json');
+const VOICE_PROVIDER = (serverConfig.voice?.provider || "livekit").toLowerCase();
+if (!["livekit", "jitsi"].includes(VOICE_PROVIDER)) {
+  console.error(`❌ voice.provider must be "livekit" or "jitsi" (got "${VOICE_PROVIDER}")`);
+  process.exit(1);
+}
+if (VOICE_PROVIDER === "jitsi" && (!serverConfig.jitsi?.domain || !serverConfig.jitsi?.roomName)) {
+  console.error("❌ voice.provider is jitsi but the jitsi config is missing");
+  process.exit(1);
+}
+if (VOICE_PROVIDER === "livekit" && (!serverConfig.livekit?.url || !process.env.LIVEKIT_API_KEY || !process.env.LIVEKIT_API_SECRET)) {
+  console.error("❌ voice.provider is livekit but livekit url / API keys are missing");
   process.exit(1);
 }
 let currentServerBanner = serverConfig.serverBanner || null;
@@ -461,6 +500,55 @@ const saveMessages = () => {
 const { ogRoute } = require("./og-route");
 app.get("/og", requireAuth, ogRoute);
 
+app.get("/api/rumble", requireAuth, async (req, res) => {
+  let video;
+  try { video = new URL(String(req.query.url || "")); }
+  catch { return res.status(400).json({ error: "Invalid URL" }); }
+
+  if (!["rumble.com", "www.rumble.com"].includes(video.hostname) ||
+      !/^\/(v[a-z0-9]+-[^/]*\.html|embed\/[a-z0-9.]+\/?)$/i.test(video.pathname)) {
+    return res.status(400).json({ error: "Not a Rumble video link" });
+  }
+
+  const videoLink = `https://rumble.com${video.pathname}`;
+  const cacheKey = `rumble:${videoLink}`;
+  const cached = getCached(cacheKey);
+  if (cached) return res.json(cached);
+
+  if (rateLimited(reqIp(req), "rumble", 30, 60_000)) {
+    return res.status(429).json({ error: "Too many requests" });
+  }
+
+  try {
+    const response = await fetch(
+      `https://rumble.com/api/Media/oembed.json?url=${encodeURIComponent(videoLink)}`,
+      { signal: AbortSignal.timeout(5000) }
+    );
+    if (!response.ok) {
+      console.warn(`⚠️ Rumble oEmbed returned ${response.status}`);
+      return res.status(502).json({ error: "Rumble lookup failed" });
+    }
+
+    const info = await response.json();
+    const match = String(info.html || "")
+      .match(/rumble\.com\/embed\/([a-z0-9.]+)\/?(?:\?pub=([a-z0-9]+))?/i);
+    if (!match) return res.status(404).json({ error: "No player found" });
+
+    const result = {
+      embedId: match[1],               
+      pub: match[2] || null,            
+      title: info.title || "",          
+      author: info.author_name || "", 
+      thumbnail: /^https:\/\//i.test(info.thumbnail_url || "") ? info.thumbnail_url : null
+    };
+    setCached(cacheKey, result, 24 * 60 * 60 * 1000); 
+    res.json(result);                                 
+  } catch (err) {
+    console.error("❌ Rumble lookup failed:", err.message);
+    res.status(502).json({ error: "Rumble lookup failed" });
+  }
+});
+
 
 app.get('/ping', (req, res) => {
   res.status(200).send('OK');
@@ -485,6 +573,28 @@ app.use("/library", mvAuthed);
 const MEDIA_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
 const mediaSig = (exp) =>
   crypto.createHmac("sha256", SESSION_SECRET).update("media:" + exp).digest("hex").slice(0, 32);
+const mintMediaToken = () => {
+  const exp = Math.ceil(Date.now() / 3600000) * 3600000 + MEDIA_TOKEN_TTL_MS;
+  return `m.${exp}.${mediaSig(exp)}`;
+};
+const musicArtUrl = (relPath) =>
+  `/api/music/art?path=${encodeURIComponent(relPath)}&token=${encodeURIComponent(mintMediaToken())}`;
+
+function freshArtUrl(u) {
+  if (typeof u !== "string" || !u.startsWith("/api/music/art?")) return u;
+  try {
+    const p = new URL(u, "http://x").searchParams.get("path");
+    return p ? musicArtUrl(p) : u;
+  } catch { return u; }
+}
+
+const freshPlaylists = (pls) => {
+  const out = {};
+  for (const [name, pl] of Object.entries(pls || {})) {
+    out[name] = { ...pl, tracks: (pl.tracks || []).map(t => (t && t.artUrl ? { ...t, artUrl: freshArtUrl(t.artUrl) } : t)) };
+  }
+  return out;
+};
 
 function isValidMediaToken(t) {
   if (typeof t !== "string") return false;
@@ -509,8 +619,8 @@ function mediaAuth(req, res, next) {
 }
 
 app.get("/api/media-token", requireAuth, (req, res) => {
-  const exp = Date.now() + MEDIA_TOKEN_TTL_MS;
-  res.set("Cache-Control", "no-store").json({ token: `m.${exp}.${mediaSig(exp)}`, expiresAt: exp });
+  const token = mintMediaToken();
+  res.set("Cache-Control", "no-store").json({ token, expiresAt: Number(token.split(".")[1]) });
 });
 
 const GATED_MUSIC_EXTS = new Set([".mp3", ".flac", ".wav", ".ogg", ".m4a", ".aac", ".opus", ".mp4"]);
@@ -519,17 +629,34 @@ app.use("/music", (req, res, next) => {
   next();
 });
 app.use("/videos", mediaAuth);
+
+const VOICE_SCRIPTS = {
+  livekit: { music: "/clientScripts/music-player-livekit.js", main: "/clientScripts/livekit-voice.js" },
+  jitsi:   { music: "/clientScripts/music-player.js",         main: "/clientScripts/jitsiStuff.js" }
+}[VOICE_PROVIDER];
+
+app.get(["/", "/index.html"], (req, res) => {
+  fs.readFile(path.join(__dirname, "public", "index.html"), "utf8", (err, html) => {
+    if (err) return res.status(500).send("index.html missing");
+    html = html
+      .replace("<!--VOICE_MUSIC-->", `<script src="${VOICE_SCRIPTS.music}" defer></script>`)
+      .replace("<!--VOICE_MAIN-->",  `<script src="${VOICE_SCRIPTS.main}" defer></script>`);
+    res.set("Cache-Control", "no-store").type("html").send(html);
+  });
+});
 app.use(express.static("public"));
 
 
 function sanitizeAvatar(src) {
-  if (typeof src !== "string") return "/avatars/default1.png";
-  if (src.startsWith("data:image/")) return src;
+  const DEFAULT = "/avatars/default1.png";
+  if (typeof src !== "string" || src.length > 3000000) return DEFAULT;
+  if (/^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(src)) return src;
+  if (/^\/(?!\/)[\w\-./%~+@,()]{0,500}$/.test(src)) return src;
   try {
-    const u = new URL(src, "http://example.com");
-    if (u.protocol === "http:" || u.protocol === "https:") return src;
+    const u = new URL(src);
+    if (u.protocol === "http:" || u.protocol === "https:") return u.href;
   } catch {}
- return "/avatars/default1.png";
+  return DEFAULT;
 }
 
 function formatLastSeen(timestamp) {
@@ -551,9 +678,9 @@ const pub = (u) => ({
   isAdmin: u.isAdmin, isDeveloper: u.isDeveloper, isPromptEngineer: u.isPromptEngineer,
   status: u.status, customStatus: u.customStatus, lastActive: u.lastActive,
   gameStatus: u.gameStatus, gameStartedAt: u.gameStartedAt,
-  musicStatus: u.musicStatus, musicArtUrl: u.musicArtUrl,
+  musicStatus: u.musicStatus, musicArtUrl: freshArtUrl(u.musicArtUrl),
   streamStatus: u.streamStatus, streamArtUrl: u.streamArtUrl, isBot: u.isBot,
-  userAgent: u.userAgent
+  userAgent: coarseDevice(u.userAgent)
 });
 
 function broadcastOnlineUsers() {
@@ -567,7 +694,7 @@ function broadcastOnlineUsers() {
       gameStatus: user.gameStatus || null,
       customStatus: user.customStatus || '',
       musicStatus: user.musicStatus || null,
-      musicArtUrl: user.musicArtUrl || null,
+      musicArtUrl: freshArtUrl(user.musicArtUrl) || null,
       streamStatus: user.streamStatus || null,
       profileEffect: user.profileEffect || null
     });
@@ -4070,25 +4197,6 @@ function safeMusicPath(subPath = "") {
 
 const RADIO_MAX_REDIRECTS = 5;
 const RADIO_FETCH_TIMEOUT = 15000;
-
-function isPrivateOrLocalHost(hostname) {
-  const h = hostname.toLowerCase();
-  if (h === "localhost" || h.endsWith(".local")) return true;
-  const ipMatch = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if (ipMatch) {
-    const [a, b] = ipMatch.slice(1).map(Number);
-    if (a === 127) return true;                     
-    if (a === 10) return true;                       
-    if (a === 172 && b >= 16 && b <= 31) return true;  
-    if (a === 192 && b === 168) return true;          
-    if (a === 169 && b === 254) return true;           
-    if (a === 0) return true;
-  }
-  if (h === "::1") return true;
-  return false;
-}
-
-
 const radioProxyActive = new Map();
 const RADIO_PROXY_MAX_PER_IP = 4;
 
@@ -4132,6 +4240,13 @@ app.get("/api/radio/proxy", async (req, res) => {
     upstream.destroy(); cleanup();
     return res.status(502).json({ error: `Upstream returned ${upstream.statusCode}` });
   }
+  const rct = String(upstream.headers["content-type"] || "").toLowerCase().split(";")[0].trim();
+  if (rct && !/^(audio\/|video\/|application\/(ogg|octet-stream|vnd\.apple\.mpegurl|x-mpegurl)|binary\/octet-stream)/.test(rct)) {
+    upstream.destroy(); cleanup();
+    return res.status(415).json({ error: "Not an audio stream" });
+  }
+  res.set("X-Content-Type-Options", "nosniff");
+  res.set("Content-Security-Policy", "sandbox; default-src 'none'");
 
   res.status(upstream.statusCode === 206 ? 206 : 200);
   res.set("Access-Control-Allow-Origin", "*");
@@ -4187,7 +4302,7 @@ app.get("/api/music/browse", requireAuth, (req, res) => {
     if (artFile) {
       artUrl = `/music/${encodeURI(relDir + artFile)}`;
     } else if (ext === ".mp3" || ext === ".flac") {
-      artUrl = `/api/music/art?path=${encodeURIComponent(relPath)}`;
+      artUrl = musicArtUrl(relPath);
     } else {
       artUrl = null;
     }
@@ -4217,7 +4332,16 @@ app.get("/api/music/browse", requireAuth, (req, res) => {
 });
 
 const gamesFilePath = path.join(__dirname, 'games.json');
-app.use('/updates', express.static(path.join(__dirname, 'updates')));
+app.use('/updates', express.static(path.join(__dirname, 'updates'), {
+  dotfiles: 'deny',
+  index: false,
+  redirect: false,
+  setHeaders: (res, filePath) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Disposition', 'attachment');
+    if (filePath.endsWith('.yml')) res.setHeader('Cache-Control', 'no-cache');
+  }
+}));
 
 app.get('/games.json', (req, res) => {
   try {
@@ -4272,7 +4396,7 @@ function walkMusicDir(absDir, relDir, query, results, scannedCounter) {
     if (artFile) {
       artUrl = `/music/${encodeURI((relDir ? relDir + "/" : "") + artFile)}`;
     } else if (ext === ".mp3" || ext === ".flac") {
-      artUrl = `/api/music/art?path=${encodeURIComponent(relPath)}`;
+      artUrl = musicArtUrl(relPath);
     } else {
       artUrl = null;
     }
@@ -4341,8 +4465,12 @@ function saveBotTokens(tokens) {
 }
 let botTokens = loadBotTokens();
 
+function getBotByToken(token) {
+  if (typeof token !== "string" || !token) return null;
+  return botTokens.find(t => safeEqual(t.token, token)) || null;
+}
 function isValidBotToken(token) {
-  return botTokens.some(t => t.token === token);
+  return !!getBotByToken(token);
 }
 
 
@@ -4372,7 +4500,7 @@ let savedPlaylists = loadPlaylistsFromDisk();
  
 
 app.get("/api/music/playlists", requireAuth, (req, res) => {
-  res.json({ playlists: savedPlaylists });
+  res.json({ playlists: freshPlaylists(savedPlaylists) });
 });
  
 app.post("/api/music/playlists", express.json(), requireUser, (req, res) => {
@@ -4447,7 +4575,7 @@ app.post("/api/music/playlists", express.json(), requireUser, (req, res) => {
   };
   savePlaylistsToDisk(savedPlaylists);
 
-  io.emit("playlistsUpdated", { playlists: savedPlaylists });
+  io.emit("playlistsUpdated", { playlists: freshPlaylists(savedPlaylists) });
   res.json({ success: true, name: cleanName, playlist: savedPlaylists[cleanName] });
 });
  
@@ -4464,7 +4592,7 @@ app.delete("/api/music/playlists/:name", requireUser, (req, res) => {
   if (!savedPlaylists[name]) return res.status(404).json({ error: "Playlist not found" });
   delete savedPlaylists[name];
   savePlaylistsToDisk(savedPlaylists);
-  io.emit("playlistsUpdated", { playlists: savedPlaylists });
+  io.emit("playlistsUpdated", { playlists: freshPlaylists(savedPlaylists) });
   res.json({ success: true });
 });
 
@@ -4608,7 +4736,7 @@ async function getEmbeddedArt(relPath, absPath) {
 }
 
 
-app.get("/api/music/art", async (req, res) => {
+app.get("/api/music/art", mediaAuth, async (req, res) => {
   const reqPath = req.query.path || "";
   if (!reqPath) return res.status(400).end();
   const absPath = safeMusicPath(reqPath);
@@ -4644,9 +4772,9 @@ app.post("/api/login", express.json(), (req, res) => {
   }
 
   const password = req.body.password;
-  if (password === CHAT_PASSWORD) {
+  if (safeEqual(password, CHAT_PASSWORD)) {
     loginAttempts.delete(ip);
-    return res.json({ success: true, token: CHAT_PASSWORD });
+    return res.json({ success: true, token: sessions.issueGateToken({ ip }) });
   }
 
   attempts.count++;
@@ -4667,7 +4795,7 @@ app.post("/api/login", express.json(), (req, res) => {
 function requireAuth(req, res, next) {
   const auth = req.headers.authorization || "";
   const token = auth.startsWith("Bearer ") ? auth.slice(7) : null;
-  if (token !== CHAT_PASSWORD) return res.status(401).json({ error: "Unauthorized" });
+  if (!sessions.verifyGateToken(token)) return res.status(401).json({ error: "Unauthorized" });
   next();
 }
 
@@ -4705,7 +4833,8 @@ app.post("/api/account/generate", requireAuth, (req, res) => {
   accountCreationAttempts.set(ip, attempts);
 
   const id = crypto.randomUUID();
-  const username = "Anonymous #" + Math.floor(Math.random() * 10000);
+  let username;
+  do { username = "Anonymous #" + Math.floor(Math.random() * 10000); } while (usernameTaken(username, null));
   const avatar = `/avatars/default${Math.floor(Math.random() * 9) + 1}.png`;
 
   allUsers.set(id, {
@@ -4721,6 +4850,14 @@ app.post("/api/account/generate", requireAuth, (req, res) => {
   const sessionToken = signSession(id);
   console.log(`🆕 Account generated: ${username} IP: ${ip}`);
   res.json({ success: true, id, sessionToken, username, avatar, key: makeLoginKey(id) });
+});
+
+app.post("/api/logout", requireAuth, (req, res) => {
+  const bearer = (req.headers.authorization || "").slice(7);
+  sessions.revokeGateToken(bearer);
+  const sessionToken = req.body && req.body.sessionToken;
+  if (typeof sessionToken === "string") sessions.revokeSession(sessionToken);
+  res.json({ success: true });
 });
 
 app.post("/api/account/key", requireAuth, (req, res) => {
@@ -4743,7 +4880,7 @@ app.post("/api/account/login", requireAuth, (req, res) => {
   if (!id) {
     const dot = raw.lastIndexOf(".");
     const oldId = dot > 0 ? raw.slice(0, dot) : "";
-    if (oldId && verifySession(oldId, raw.slice(dot + 1))) id = oldId;
+    if (oldId && verifyLegacySession(oldId, raw.slice(dot + 1))) id = oldId;
   }
   if (!id || !allUsers.has(id)) {
     rec.count++;
@@ -4759,6 +4896,72 @@ app.post("/api/account/login", requireAuth, (req, res) => {
     username: u.username,
     avatar: u.avatar,
     usernameColor: u.usernameColor || "username-cyan"
+  });
+});
+
+
+
+const dmCalls = new Map(); 
+const callInviteCooldown = new Map();
+
+function userBusy(uid) {
+  for (const c of dmCalls.values()) {
+    if (c.members.has(uid) || c.invites.has(uid)) return true;
+  }
+  return false;
+}
+
+function endCall(room, reason, by) {
+  const c = dmCalls.get(room);
+  if (!c) return;
+  clearTimeout(c.timer);
+  dmCalls.delete(room);
+  c.invites.forEach((inv, uid) => {
+    clearTimeout(inv.timer);
+    emitToUser(uid, "callEnded", { room, reason: "canceled" });
+  });
+  c.members.forEach(uid => emitToUser(uid, "callEnded", { room, reason }));
+}
+
+const { AccessToken } = require("livekit-server-sdk");
+
+app.post("/api/livekit-token", express.json(), requireUser, async (req, res) => {
+if (VOICE_PROVIDER !== "livekit") return res.status(404).json({ error: "LiveKit is not the active voice provider" });
+const room = req.body?.room;
+const dm = typeof room === "string" ? dmCalls.get(room) : null;
+const isDm = !!dm && dm.accepted && dm.members.has(req.userId);
+if (typeof room !== "string" || !(isDm || dynamicChannels.some(c => c.type === "voice" && c.id === room))) {
+  return res.status(400).json({ error: "Invalid room" });
+}
+
+  const isBot = req.body?.bot === true;                 
+  const u = allUsers.get(req.userId);
+
+  const at = new AccessToken(process.env.LIVEKIT_API_KEY, process.env.LIVEKIT_API_SECRET, {
+    identity: isBot ? `bot-${req.userId}` : req.userId,    
+    name: isBot ? "🎵 Music Bot" : (u?.username || "Anonymous"),
+    ...(isBot ? { attributes: { isBot: "true" } } : {}),   
+    ttl: "2h"
+  });
+  at.addGrant({
+    roomJoin: true,
+    room,
+    canPublish: true,
+    canSubscribe: !isBot,                               
+    canUpdateOwnMetadata: true
+  });
+  res.set("Cache-Control", "no-store").json({ token: await at.toJwt() });
+});
+
+app.get("/api/livekit-config", requireUser, (req, res) => {
+  if (VOICE_PROVIDER !== "livekit") return res.status(404).json({ error: "LiveKit is not the active voice provider" });
+  const lk = serverConfig.livekit || {};
+  if (!lk.url) return res.status(500).json({ error: "LiveKit not configured" });
+  res.set("Cache-Control", "no-store").json({
+    url: lk.url,
+    screenShare: lk.screenShare,
+    camera: lk.camera,
+    speaking: lk.speaking
   });
 });
 
@@ -4787,15 +4990,6 @@ function emitToUser(userId, event, payload) {
   sockets.forEach(sockId => io.to(sockId).emit(event, payload));
 }
 
-function requirePageAuth(req, res, next) {
-  const token = req.query.token || req.headers['x-auth-token'];
-  if (token === CHAT_PASSWORD) return next();
-  res.redirect('/login');
-}
-
-app.get('/', requirePageAuth, (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'index.html'));
-});
 
 
 app.get('/api/gifs/search', requireAuth, async (req, res) => {
@@ -4995,15 +5189,16 @@ io.use((socket, next) => {
 
   const a = socket.handshake.auth || {};
 
-  if (isValidBotToken(a.token)) { socket.isBotToken = true; return next(); }
+  const botRec = getBotByToken(a.token);
+  if (botRec) { socket.isBotToken = true; socket.botRecord = botRec; return next(); }
 
-  if (a.token === CHAT_PASSWORD && verifySession(a.id, a.sessionToken) && allUsers.has(a.id)) {
+  if (sessions.verifyGateToken(a.token) && verifySession(a.id, a.sessionToken) && allUsers.has(a.id)) {
     return next();
   }
 
   noteHandshakeFail(ip);
 
-  const kind = a.token === CHAT_PASSWORD ? "RIGHT-password-no-session" : "wrong-token";
+  const kind = sessions.verifyGateToken(a.token) ? "RIGHT-token-no-session" : "wrong-token";
   const t = String(a.token || "");
   const fp = crypto.createHash("sha256").update(t).digest("hex").slice(0, 10);
   const shape = /^[0-9a-f]{48}$/i.test(t) ? "looks-like-bot-token"
@@ -5252,10 +5447,20 @@ async function moonFetchLivePrices() {
   }
 }
 
+function normName(v) {
+  return String(v).replace(/[\u200B-\u200F\u2060\uFEFF]/g, "").normalize("NFKC").trim().toLowerCase();
+}
+function usernameTaken(name, exceptId) {
+  const n = normName(name);
+  for (const [id, u] of allUsers) {
+    if (id !== exceptId && normName(u.username) === n) return true;
+  }
+  return false;
+}
 function cleanUsername(v) {
   if (typeof v !== "string") return null;
-  const n = v.trim();
-  if (n.length < 2 || n.length > 32) return null;
+  const n = v.replace(/[\u200B-\u200F\u2060\uFEFF]/g, "").trim();
+  if (n.length < 1 || n.length > 32) return null;
   if (/[<>"&\u0000-\u001f]/.test(n)) return null;
   return n;
 }
@@ -5299,7 +5504,7 @@ const HUMAN_MESSAGE_TYPES = new Set(["text", "image", "video", "audio", "file"])
 
 function buildHumanMessage(data, now) {
   const type = String(data.type || "text");
-  if (!HUMAN_MESSAGE_TYPES.has(type)) return null;         
+  if (!HUMAN_MESSAGE_TYPES.has(type)) return null;       
 
   const encrypted = data.encrypted === true;
   let encPayload = null;
@@ -5351,8 +5556,48 @@ function cleanProfileField(field, v) {
       if (v === null || v === "") return { ok: true, value: v };  
       return { ok: true, value: sanitizeAvatar(v) };
     default:
-      return { ok: true, value: v }; 
+      return { ok: true, value: v };  
   }
+}
+
+
+function cleanOr(field, v, fallback) {
+  if (v === undefined || v === null || v === "") return fallback;
+  const r = cleanProfileField(field, v);
+  return r.ok ? r.value : fallback;
+}
+
+const eventBuckets = new Map();
+function rateLimited(userId, key, max, windowMs) {
+  const now = Date.now();
+  const k = userId + ":" + key;
+  const b = eventBuckets.get(k);
+  if (!b || now - b.start > windowMs) { eventBuckets.set(k, { start: now, count: 1 }); return false; }
+  b.count++;
+  return b.count > max;
+}
+setInterval(() => {
+  const cutoff = Date.now() - 10 * 60 * 1000;
+  for (const [k, b] of eventBuckets) if (b.start < cutoff) eventBuckets.delete(k);
+}, 5 * 60 * 1000).unref();
+
+
+function coarseDevice(ua) {
+  ua = String(ua || "");
+  if (/Android/i.test(ua)) return "Android";
+  if (/iPhone|iPad|iPod/i.test(ua)) return "iPhone";
+  if (/Windows|Win(32|64)/i.test(ua)) return "Win";
+  if (/Macintosh|Mac OS/i.test(ua)) return "Mac";
+  if (/Linux|X11/i.test(ua)) return "Linux";
+  if (/bot|node/i.test(ua)) return "Bot";
+  return "";
+}
+function cleanVoiceReason(v) {
+  return String(v ?? "")
+    .replace(/[\u0000-\u001f\u007f\u200B-\u200F\u2060\uFEFF]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 80);
 }
 
 io.on("connection", (socket) => {
@@ -5379,7 +5624,8 @@ io.on("connection", (socket) => {
   }
 
 socket.emit('serverConfig', {
-    jitsi: serverConfig.jitsi,
+    voiceProvider: VOICE_PROVIDER,
+    jitsi: serverConfig.jitsi || null,
     server: { ...serverConfig.public, vapidPublicKey: process.env.VAPID_PUBLIC_KEY || null },
     serverBanner: currentServerBanner,
     pepeList: emoteConfig.pepeList,
@@ -5389,8 +5635,240 @@ socket.emit('serverConfig', {
   });
 
 
+  socket.on("drawGetState", () => {
+  if (!socket.userId || socket.isBot) return;
+  socket.emit("drawState", { strokes: drawStrokes, canClear: !!socket.isAdmin });
+});
+
+socket.on("drawStart", (d) => {
+  if (!socket.userId || socket.isBot || !d) return;
+  if (rateLimited(socket.userId, "drawStart", 30, 5000)) return;
+  if (typeof d.id !== "string" || !/^[\w-]{6,40}$/.test(d.id)) return;
+  if (drawStrokes.some(s => s.id === d.id)) return;
+  if (!DRAW_TOOLS.has(d.tool)) return;
+  if (typeof d.color !== "string" || !/^#[0-9a-f]{6}$/i.test(d.color)) return;
+
+  const tool = d.tool;
+  const stroke = {
+    id: d.id,
+    userId: socket.userId,
+    tool,
+    color: d.color,
+    size: Math.max(1, Math.min(40, Math.floor(Number(d.size)) || 4)),
+    opacity: Math.max(0.05, Math.min(1, Number(d.opacity) || 1)),
+    filled: d.filled === true,
+    text: "",
+    pts: drawCleanPts(d.pts, DRAW_SHAPES.has(tool) ? 2 : 1),
+    done: DRAW_INSTANT.has(tool)
+  };
+  if (!stroke.pts.length) return;
+  if (tool === "text") {
+    stroke.text = typeof d.text === "string" ? d.text.replace(/[\u0000-\u001f]/g, "").slice(0, 200) : "";
+    if (!stroke.text) return;
+  }
+
+  drawStrokes.push(stroke);
+  if (drawStrokes.length > DRAW_MAX_STROKES) drawStrokes.shift();
+  drawRedo.delete(socket.userId);
+  socket.to("joined").emit("drawStart", stroke);
+});
+
+socket.on("drawPoints", (d) => {
+  if (!socket.userId || socket.isBot || !d) return;
+  if (rateLimited(socket.userId, "drawPts", 50, 1000)) return;
+  const stroke = drawStrokes.find(s => s.id === d.id && s.userId === socket.userId);
+  if (!stroke || stroke.done) return;
+
+  if (DRAW_SHAPES.has(stroke.tool)) {
+    const pts = drawCleanPts(d.pts, 2);
+    if (!pts.length) return;
+    stroke.pts = pts;
+    socket.to("joined").emit("drawPoints", { id: stroke.id, pts, replace: true });
+    return;
+  }
+  const clean = drawCleanPts(d.pts, 50);
+  if (!clean.length || stroke.pts.length + clean.length > DRAW_MAX_PTS) return;
+  stroke.pts.push(...clean);
+  socket.to("joined").emit("drawPoints", { id: stroke.id, pts: clean });
+});
+
+socket.on("drawEnd", (d) => {
+  if (!socket.userId || socket.isBot || !d) return;
+  const stroke = drawStrokes.find(s => s.id === d.id && s.userId === socket.userId);
+  if (!stroke || stroke.done) return;
+  stroke.done = true;
+  socket.to("joined").emit("drawEnd", { id: stroke.id });
+});
+
+socket.on("drawUndo", () => {
+  if (!socket.userId || socket.isBot) return;
+  if (rateLimited(socket.userId, "drawUndo", 15, 3000)) return;
+  for (let i = drawStrokes.length - 1; i >= 0; i--) {
+    if (drawStrokes[i].userId === socket.userId) {
+      const [removed] = drawStrokes.splice(i, 1);
+      removed.done = true;
+      const stack = drawRedo.get(socket.userId) || [];
+      stack.push(removed);
+      if (stack.length > 50) stack.shift();
+      drawRedo.set(socket.userId, stack);
+      io.emit("drawUndo", { id: removed.id });
+      return;
+    }
+  }
+});
+
+socket.on("drawRedo", () => {
+  if (!socket.userId || socket.isBot) return;
+  if (rateLimited(socket.userId, "drawRedo", 15, 3000)) return;
+  const stack = drawRedo.get(socket.userId);
+  if (!stack || !stack.length) return;
+  const stroke = stack.pop();
+  drawStrokes.push(stroke);
+  io.emit("drawRedo", stroke);
+});
+
+socket.on("drawCursor", (d) => {
+  if (!socket.userId || socket.isBot || !d) return;
+  if (d.leave) { socket.to("joined").emit("drawCursorLeave", { userId: socket.userId }); return; }
+  if (rateLimited(socket.userId, "drawCur", 40, 1000)) return;
+  const x = Number(d.x), y = Number(d.y);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+  if (!DRAW_TOOLS.has(d.tool) && d.tool !== "eyedropper") return;
+  if (typeof d.color !== "string" || !/^#[0-9a-f]{6}$/i.test(d.color)) return;
+  const u = onlineUsers.get(socket.userId) || allUsers.get(socket.userId) || {};
+  socket.to("joined").emit("drawCursor", {
+    userId: socket.userId,
+    username: sanitizeString(u.username || "Anonymous", 32),
+    avatar: sanitizeAvatar(u.avatar),
+    x: Math.max(0, Math.min(1, x)),
+    y: Math.max(0, Math.min(1, y)),
+    tool: d.tool,
+    color: d.color,
+    drawing: d.drawing === true
+  });
+});
+
+socket.on("drawClear", () => {
+  if (!socket.isAdmin) { socket.emit("error", { msg: "❌ Admin only." }); return; }
+  drawStrokes = [];
+  drawRedo.clear();
+  io.emit("drawClear");
+});
+
+
+socket.on("disconnect", () => {
+  if (!socket.userId) return;
+  drawStrokes.forEach(s => {
+    if (s.userId === socket.userId && !s.done) { s.done = true; io.emit("drawEnd", { id: s.id }); }
+  });
+  io.emit("drawCursorLeave", { userId: socket.userId });
+});
+
+
 socket.on("getChannels", () => {
   socket.emit("channelList", dynamicChannels);
+});
+
+socket.on("callInviteCancel", (data) => {
+  const c = dmCalls.get(data?.room);
+  const to = data?.to;
+  const inv = c?.invites.get(to);
+  if (!inv || inv.from !== socket.userId) return;
+  clearTimeout(inv.timer);
+  c.invites.delete(to);
+  emitToUser(to, "callEnded", { room: data.room, reason: "canceled" });
+});
+
+socket.on("callInvite", (data) => {
+  if (!socket.userId || socket.isBot) return;
+  const from = socket.userId, to = data?.to;
+  if (!to || to === from || !allUsers.has(to)) return;
+
+  const now = Date.now();
+  if (now - (callInviteCooldown.get(from) || 0) < 2000) return;
+  callInviteCooldown.set(from, now);
+
+  if (!userSockets.get(to)?.size) { socket.emit("callFailed", { msg: "User is offline." }); return; }
+
+  const me = onlineUsers.get(from) || allUsers.get(from) || {};
+  const fromInfo = {
+    userId: from,
+    username: me.username || "Anonymous",
+    avatar: sanitizeAvatar(me.avatar),
+    usernameColor: me.usernameColor || "username-cyan"
+  };
+
+ 
+  if (data?.room) {
+    const c = dmCalls.get(data.room);
+    if (!c || !c.accepted || !c.members.has(from)) {
+      socket.emit("callFailed", { msg: "You're not in that call." }); return;
+    }
+    if (userBusy(to)) { socket.emit("callFailed", { msg: "User is already in a call." }); return; }
+
+    c.invites.set(to, { from, timer: null });
+    emitToUser(to, "callIncoming", { room: data.room, from: fromInfo });
+    return;
+  }
+
+
+  if (userBusy(from)) { socket.emit("callFailed", { msg: "You're already in a call." }); return; }
+  if (userBusy(to))   { socket.emit("callFailed", { msg: "User is already in a call." }); return; }
+
+  const room = "dm-" + crypto.randomBytes(8).toString("hex");
+  dmCalls.set(room, {
+    from, to, accepted: false, timer: null,
+      members: new Set([from, to]),
+      invites: new Map()
+    });
+
+  emitToUser(to, "callIncoming", { room, from: fromInfo });
+  socket.emit("callRinging", { room, to });
+});
+
+socket.on("callAccept", (data) => {
+  const c = dmCalls.get(data?.room);
+  const inv = c?.invites.get(socket.userId);
+  if (inv) {
+    clearTimeout(inv.timer);
+    c.invites.delete(socket.userId);
+    c.members.add(socket.userId);
+    emitToUser(socket.userId, "callAccepted", { room: data.room });
+    return;
+  }
+
+  
+  if (!c || c.to !== socket.userId || c.accepted) return;
+  c.accepted = true;
+  clearTimeout(c.timer);
+  emitToUser(c.from, "callAccepted", { room: data.room });
+  emitToUser(c.to, "callAccepted", { room: data.room });
+});
+
+socket.on("callDecline", (data) => {
+  const c = dmCalls.get(data?.room);
+  const inv = c?.invites.get(socket.userId);
+  if (inv) {
+    clearTimeout(inv.timer);
+    c.invites.delete(socket.userId);
+    emitToUser(inv.from, "callFailed", { msg: "Invite declined." });
+    return;
+  }
+
+
+  if (!c || c.to !== socket.userId || c.accepted) return;
+  endCall(data.room, "declined", socket.userId);
+});
+
+socket.on("callEnd", (data) => {
+  const c = dmCalls.get(data?.room);
+  if (c?.accepted && c.members.size > 2 && c.members.has(socket.userId)) {
+    c.members.delete(socket.userId);
+    return;
+  }
+
+  if (!c || (c.from !== socket.userId && c.to !== socket.userId && !c.members.has(socket.userId))) return;
+  endCall(data.room, c.accepted ? "ended" : "canceled", socket.userId);
 });
 
 const IMG_RE = /^https?:\/\/\S+\.(png|jpe?g|gif|webp)(\?.*)?$/i;
@@ -5399,54 +5877,67 @@ const EMOTE_RE = /\/avatars\/[^/]+\.(png|jpe?g|gif|webp)(\?.*)?$/i;
 
 socket.on("searchImages", (payload, cb) => {
   if (typeof cb !== "function") return;
+  const empty = (extra = {}) => cb({ images: [], hasMore: false, nextBefore: null, ...extra });
 
-  const { query, channel, before } = payload || {};
-  const limit = Math.min(Math.max(parseInt(payload?.limit) || 40, 1), 100);
-  const q = String(query || "").toLowerCase().slice(0, 64);
-  const userId = payload?.userId ? String(payload.userId) : null;
-  const username = payload?.username ? String(payload.username).toLowerCase() : null;
-  const cursor = Number(before) || null;
-  const pool = channel
-    ? (messagesByChannel.get(channel) || [])
-    : Array.from(messagesByChannel.values()).flat();
+  try {
+    if (!socket.userId) return empty({ error: "not_joined" });
+    if (rateLimited(socket.userId, "searchImages", 10, 10_000)) return empty({ error: "rate_limited" });
 
-  const sorted = pool.slice().sort((a, b) => b.time - a.time);
-  const results = [];
+    const { before } = payload || {};
+    const limit    = Math.min(Math.max(parseInt(payload?.limit) || 40, 1), 100);
+    const q        = String(payload?.query || "").toLowerCase().trim().slice(0, 64);
+    const userId   = payload?.userId ? String(payload.userId) : null;
+    const username = payload?.username ? String(payload.username).toLowerCase() : null;
+    const cursor   = Number(before) || null;
+    const textIds = dynamicChannels.filter(c => c.type === "text").map(c => c.id);
+    const wanted  = payload?.channel;
+    let channelIds;
+    if (wanted == null || wanted === "") channelIds = textIds;
+    else if (typeof wanted === "string" && textIds.includes(wanted)) channelIds = [wanted];
+    else return empty({ error: "bad_channel" });
 
-  for (const m of sorted) {
-    if (cursor && m.time >= cursor) continue;
-    if (m.encrypted || typeof m.text !== "string") continue;
+    const matches = [];
+    for (const chId of channelIds) {
+      const pool = messagesByChannel.get(chId);
+      if (!pool) continue;
+      for (const m of pool) {
+        if (!m || typeof m.text !== "string") continue;
+        if (cursor && m.time >= cursor) continue;
 
-    const url = m.text.trim();
-    const isImage =
-      m.type === "image" ||
-      (m.type === "text" && (IMG_RE.test(url) || REL_IMG_RE.test(url)));
-    if (!isImage) continue;
-    if (EMOTE_RE.test(url)) continue;
+        const url = m.text.trim();
+        const isImage =
+          m.type === "image" ||
+          (m.type === "text" && (IMG_RE.test(url) || REL_IMG_RE.test(url)));
+        if (!isImage || !url || EMOTE_RE.test(url)) continue;
 
-    if (userId) {
-      if (String(m.userId) !== userId) continue;
-    } else if (username) {
-      if (String(m.username || "").toLowerCase() !== username) continue;
+        if (userId) {
+          if (String(m.userId) !== userId) continue;
+        } else if (username) {
+          if (String(m.username || "").toLowerCase() !== username) continue;
+        }
+
+        if (q) {
+          const name  = String(m.username || "").toLowerCase();
+          const urlLc = url.toLowerCase();
+          let ok;
+          if (userId || username) ok = urlLc.includes(q);
+          else if (q.length < 2)  ok = name === q;
+          else                    ok = name.includes(q) || urlLc.includes(q);
+          if (!ok) continue;
+        }
+
+        matches.push({ id: m.id, url, username: m.username, userId: m.userId, channel: m.channel || chId, time: m.time });
+      }
     }
 
-    if (q) {
-      const name = String(m.username || "").toLowerCase();
-      const urlLc = url.toLowerCase();
-      let ok;
-      if (userId || username) ok = urlLc.includes(q);
-      else if (q.length < 2) ok = name === q;
-      else ok = name.includes(q) || urlLc.includes(q);
-      if (!ok) continue;
-    }
-
-    results.push({ id: m.id, url, username: m.username, userId: m.userId, channel: m.channel, time: m.time });
-    if (results.length > limit) break;
+    matches.sort((a, b) => b.time - a.time);
+    const hasMore = matches.length > limit;
+    const images  = matches.slice(0, limit);
+    cb({ images, hasMore, nextBefore: images.length ? images[images.length - 1].time : cursor });
+  } catch (err) {
+    console.error("❌ searchImages failed:", err);
+    empty({ error: "server_error" });
   }
-
-  const hasMore = results.length > limit;
-  const images = results.slice(0, limit);
-  cb({ images, hasMore, nextBefore: images.length ? images[images.length - 1].time : cursor });
 });
 
 socket.on('registerPushSubscription', (sub) => {
@@ -5532,6 +6023,41 @@ socket.on("moonGetState", () => {
     maxBet: MOON_MAX_BET_CHIPS
   });
 });
+
+
+
+socket.on("soundboardGet", () => {
+  if (!socket.userId || socket.isBot) return;
+  socket.emit("soundboardList", listSoundboard());
+});
+
+socket.on("soundboardDelete", (data) => {
+  if (!socket.isAdmin) { socket.emit("error", { msg: "❌ Admin only." }); return; }
+  const file = path.basename(String(data?.file || ""));
+  if (!listSoundboard().includes(file)) return;
+  fs.unlink(path.join(SOUNDBOARD_DIR, file), () => io.emit("soundboardList", listSoundboard()));
+});
+
+socket.on("soundboardPlay", (data) => {
+  if (!socket.userId || socket.isBot) return;
+  const userId = socket.userId;
+  const room = String(data?.room || "");
+  const file = path.basename(String(data?.file || ""));
+  if (!listSoundboard().includes(file)) return;
+  if (mutedUsers.has(userId)) return;
+
+  const participants = voiceRooms.get(room);
+  if (!participants || !participants.some(p => p.userId === userId)) return;
+
+  const now = Date.now();
+  if (now - (soundLastPlay.get(userId) || 0) < 3000) return; 
+  soundLastPlay.set(userId, now);
+
+  const u = onlineUsers.get(userId) || {};
+  participants.forEach(p => emitToUser(p.userId, "soundboardPlay", {
+    file, userId, username: u.username || "Anonymous"
+  }));
+});
  
 socket.on("moonOpen", (data) => {
   if (!socket.userId || socket.isBot) return;
@@ -5558,6 +6084,9 @@ socket.on("moonOpen", (data) => {
   if (session && !session.active) {
     moonSessions.delete(userId);
   }
+
+
+ 
 
   const coinId = String(data?.coinId || "").toUpperCase();
   const direction = data?.direction === "short" ? "short" : "long";
@@ -5899,10 +6428,33 @@ socket.on("assignRole", (data) => {
   });
 });
 
+
+socket.on("adminRevokeSessions", (data) => {
+  if (!socket.isAdmin && !socket.isDeveloper) { socket.emit("error", { msg: "❌ Admin only." }); return; }
+  const id = typeof data?.userId === "string" ? data.userId : null;
+  const target = id && allUsers.get(id);
+  if (!target) { socket.emit("error", { msg: "❌ Unknown user." }); return; }
+  if (id === socket.userId) { socket.emit("error", { msg: "❌ You can't revoke your own sessions here." }); return; }
+  if ((target.isAdmin || target.isDeveloper) && !socket.isAdmin) {
+    socket.emit("error", { msg: "❌ Only an admin can revoke another admin or developer." });
+    return;
+  }
+  sessions.revokeUser(id);
+  for (const sid of userSockets.get(id) || []) io.sockets.sockets.get(sid)?.disconnect(true);
+  socket.emit("sessionsRevoked", { userId: id, username: target.username });
+  console.log(`🔒 ${onlineUsers.get(socket.userId)?.username} revoked all sessions for ${id}`);
+});
+
 socket.on('updateServerBanner', (data) => {
   if (!socket.isAdmin && !socket.isDeveloper) return;
 
-  currentServerBanner = data.url || null;
+  const rawUrl = data && data.url;
+  if (rawUrl && !(typeof rawUrl === "string" && rawUrl.length <= 2048 &&
+      /^(https?:\/\/|\/(?!\/))[^\s'"()<>\\]+$/.test(rawUrl))) {
+    socket.emit("error", { msg: "❌ Banner must be an http(s) URL or a /path." });
+    return;
+  }
+  currentServerBanner = rawUrl || null;
   serverConfig.serverBanner = currentServerBanner;
 
   try {
@@ -5917,6 +6469,7 @@ socket.on('updateServerBanner', (data) => {
 
 socket.on("markAllSeen", (data) => {
   if (!socket.userId || !data || !Array.isArray(data.messageIds)) return;
+  if (rateLimited(socket.userId, "markAllSeen", 20, 10_000)) return;
   const messageIds = data.messageIds.slice(0, 500);
   const userId = socket.userId;
   const me = onlineUsers.get(userId) || allUsers.get(userId) || {};
@@ -6305,6 +6858,12 @@ socket.on("join", (clientData) => {
     return;
   }
 
+    if (isBot) {
+    const wanted = cleanUsername(clientData.username);
+    const botName = wanted && !usernameTaken(wanted, null) ? wanted : (socket.botRecord?.name || "Bot");
+    clientData = { ...clientData, id: socket.botRecord.id, username: botName };
+  }
+
   if (!isBot) {
     const claimedId = clientData?.id;
     const sessionToken = clientData?.sessionToken;
@@ -6312,6 +6871,9 @@ socket.on("join", (clientData) => {
 
     if (claimedId && sessionToken && verifySession(claimedId, sessionToken) && allUsers.has(claimedId)) {
       verifiedId = claimedId;
+      if (!sessions.isModernSession(claimedId, sessionToken)) {
+        socket.emit("sessionIssued", { id: claimedId, sessionToken: signSession(claimedId) });
+      }
     } else {
       verifiedId = crypto.randomUUID();
     }
@@ -6323,6 +6885,10 @@ socket.on("join", (clientData) => {
     }
 
     clientData = { ...clientData, id: verifiedId };
+    const gateTok = socket.handshake.auth && socket.handshake.auth.token;
+    if (gateTok && !sessions.isModernGate(gateTok)) {
+      socket.emit("gateTokenIssued", { token: sessions.issueGateToken() });
+    }
   }
 
   let ip = 'unknown';
@@ -6401,14 +6967,14 @@ userSockets.get(clientData.id).add(socket.id);
     const botUser = {
       id: clientData.id,
       username: clientData.username || "Aira",
-      avatar: clientData.avatar || "/avatars/bot.gif",
+      avatar: clientData.avatar ? sanitizeAvatar(clientData.avatar) : "/avatars/bot.gif",
       status: "online",
-      customStatus:clientData.customStatus,
-      usernameColor: clientData.usernameColor,
+      customStatus: sanitizeString(String(clientData.customStatus ?? ""), 100),
+      usernameColor: cleanOr("usernameColor", clientData.usernameColor, "username-cyan"),
       lastActive: Date.now(),
       isBot: true,
-      level: clientData.level,
-      userAgent: clientData.userAgent || socket.handshake.headers['user-agent'] || 'Unknown'
+      level: Math.max(1, Math.min(1000, parseInt(clientData.level, 10) || 1)),
+      userAgent: sanitizeString(String(clientData.userAgent || socket.handshake.headers['user-agent'] || 'Bot'), 200)
     };
     onlineUsers.set(clientData.id, botUser);
     broadcastOnlineUsers();
@@ -6421,11 +6987,11 @@ userSockets.get(clientData.id).add(socket.id);
   if (!dbUser) {
     dbUser = {
       id: clientData.id,
-      username: clientData.username || "Anonymous",
-      avatar: clientData.avatar || "/avatars/default1.png",
+      username: (() => { const n = cleanUsername(clientData.username); return n && !usernameTaken(n, clientData.id) ? n : "Anonymous #" + Math.floor(Math.random() * 10000); })(),
+      avatar: cleanOr("avatar", clientData.avatar, "/avatars/default1.png"),
       xp: 0,
       level: 1,
-      usernameColor: clientData.usernameColor || "username-cyan",
+      usernameColor: cleanOr("usernameColor", clientData.usernameColor, "username-cyan"),
       badge: null,
       banner: "",
       isAdmin: false,
@@ -6445,16 +7011,16 @@ userSockets.get(clientData.id).add(socket.id);
   socket.isPromptEngineer = isPromptEngineer;
   const serverUser = {
   id: clientData.id,
-  username: cleanUsername(clientData.username) || dbUser.username || "Anonymous",
-  avatar:        clientData.avatar        || dbUser.avatar        || "/avatars/default1.png",
-  banner:        clientData.banner        ?? dbUser.banner        ?? "",
-  usernameColor: clientData.usernameColor || dbUser.usernameColor || "username-cyan",
-  badge:         clientData.badge         ?? dbUser.badge         ?? null,
+  username: (() => { const n = cleanUsername(clientData.username); return n && !usernameTaken(n, clientData.id) ? n : (dbUser.username || "Anonymous"); })(),
+  avatar:        cleanOr("avatar", clientData.avatar, cleanOr("avatar", dbUser.avatar, "/avatars/default1.png")),
+  banner:        cleanOr("banner", clientData.banner, cleanOr("banner", dbUser.banner, "")),
+  usernameColor: cleanOr("usernameColor", clientData.usernameColor, cleanOr("usernameColor", dbUser.usernameColor, "username-cyan")),
+  badge:         cleanOr("badge", clientData.badge, cleanOr("badge", dbUser.badge, null)),
   customRoleIds: dbUser.customRoleIds ?? [],
-  profileHeader: clientData.profileHeader ?? dbUser.profileHeader ?? "",
+  profileHeader: cleanOr("profileHeader", clientData.profileHeader, cleanOr("profileHeader", dbUser.profileHeader, "")),
   profileGradient: dbUser.profileGradient ?? null,
   profileEffect: dbUser.profileEffect ?? null, 
-  customStatus:  dbUser.statusLocked ? dbUser.customStatus : (clientData.customStatus ?? dbUser.customStatus ?? ""),
+  customStatus:  dbUser.statusLocked ? dbUser.customStatus : cleanOr("customStatus", clientData.customStatus, String(dbUser.customStatus ?? "").slice(0, 100)),
   xp:      dbUser.xp      || 0,
   level:   dbUser.level   || 1,
   isAdmin:          dbUser.isAdmin      || false,
@@ -6592,7 +7158,7 @@ socket.on("editMessage", (data) => {
       return;
     }
   
-    const allowedEmbedFields = ["title", "description", "color", "image", "images", "footer", "fields", "buttons"];
+    const allowedEmbedFields = ["title", "description", "color", "image", "images", "video", "footer", "fields", "buttons"];
     const newEmbed = { ...message.embed };
     allowedEmbedFields.forEach(f => {
       if (data.embed[f] !== undefined) newEmbed[f] = data.embed[f];
@@ -6720,10 +7286,13 @@ socket.on("embedButtonClick", (data) => {
 
   emitToUser(message.userId, "embedButtonClick", payload);
 });
- socket.on("voiceJoin", (data) => {
+
+
+socket.on("voiceJoin", (data) => {
   if (!socket.userId || !data) return;
   const { roomName } = data;
   if (typeof roomName !== "string" || !roomName || roomName.length > 64) return;
+  if (roomName.startsWith("dm-")) return;
 
   const userId = socket.userId;
   const u = onlineUsers.get(userId) || allUsers.get(userId) || {};
@@ -6761,11 +7330,14 @@ socket.on("voiceLeave", (data) => {
 
 socket.on("voiceStateChange", (data) => {
   if (!socket.userId || !data) return;
-  voiceUserStates.set(socket.userId, {
+  const { reason, ...rest } = data;
+  const state = {
     isMuted: !!data.isMuted,
-    isDeafened: !!data.isDeafened
-  });
-  io.emit("voiceStateUpdate", { ...data, userId: socket.userId });
+    isDeafened: !!data.isDeafened,
+    muteReason: data.isMuted ? cleanVoiceReason(reason) : ""
+  };
+  voiceUserStates.set(socket.userId, state);
+  io.emit("voiceStateUpdate", { ...rest, ...state, userId: socket.userId });
 });
 
 
@@ -6774,11 +7346,15 @@ socket.on("whisperGroupCreate", (data) => {
   const creatorId = socket.userId;
   if (!creatorId) return;
 
-  const rawMemberIds = Array.isArray(data?.memberIds) ? data.memberIds : [];
+  if (rateLimited(creatorId, "groupCreate", 3, 60_000)) {
+    socket.emit("error", { msg: "❌ You're creating groups too fast." });
+    return;
+  }
+  const rawMemberIds = Array.isArray(data?.memberIds) ? data.memberIds.slice(0, 49) : [];
   const memberIds = [...new Set([creatorId, ...rawMemberIds])].filter(id => allUsers.has(id));
 
-  if (memberIds.length < 3) {
-    socket.emit("error", { msg: "❌ A group needs at least 3 members total." });
+  if (memberIds.length < 2) {
+    socket.emit("error", { msg: "❌ Pick at least 1 other member for the group." });
     return;
   }
 
@@ -6952,7 +7528,7 @@ socket.on("whisperSend", (data) => {
       } else if (!isEncrypted) {
         sendPushToUser(uid, {
           title: `💬 ${msg.fromUsername} (${group.name})`,
-          body: text.slice(0, 120),
+          body: "New message",
           icon: msg.fromAvatar,
           tag: `group-${group.id}`,
           url: '/'
@@ -6965,7 +7541,7 @@ socket.on("whisperSend", (data) => {
 
 
   const toId = data?.to;
-  if (!toId || toId === fromId) return;
+  if (typeof toId !== "string" || toId === fromId || !allUsers.has(toId)) return;
 
   if (mutedUsers.has(fromId)) {
     socket.emit("error", { msg: "❌ You are muted and cannot send messages." });
@@ -6995,7 +7571,7 @@ socket.on("whisperSend", (data) => {
   } else {
     sendPushToUser(toId, {
       title: `💬 ${msg.fromUsername}`,
-      body: isEncrypted ? "Sent you a message" : text.slice(0, 120),
+      body: "New message",
       icon: msg.fromAvatar,
       tag: `whisper-${fromId}`,
       url: '/'
@@ -7015,8 +7591,24 @@ socket.on("whisperSend", (data) => {
     const now = Date.now();
     const channel = data.channel || "general"; 
 
+    if (socket.isBot) {
+      const botU = onlineUsers.get(userId);
+      if (!botU) return;
+      if (!dynamicChannels.some(c => c.id === channel && c.type === "text")) return;
+      data.userId = userId;
+      data.username = botU.username;
+      data.avatar = botU.avatar;
+      data.channel = channel;
+      data.isAdmin = false;
+      data.isDeveloper = false;
+      data.isPromptEngineer = false;
+      data.customRoleIds = [];
+      if (typeof data.text === "string" && data.text.length > 4000) data.text = data.text.slice(0, 4000);
+      data.usernameColor = botU.usernameColor || "username-cyan";
+      data.badge = cleanOr("badge", data.badge, null);
+    }
 
-if (!socket.isBot) {
+     if (!socket.isBot) {
       const authoritativeUser = onlineUsers.get(userId) || allUsers.get(userId);
       if (!authoritativeUser) return;
 
@@ -7318,8 +7910,12 @@ socket.on("botUpdateStatus", (data) => {
     if (data[field] !== undefined) {
       if (field === "customStatus" || field === "username") {
         botUser[field] = sanitizeString(String(data[field]), field === "username" ? 32 : 100);
+      } else if (field === "avatar") {
+        botUser.avatar = sanitizeAvatar(data.avatar);
+      } else if (field === "usernameColor") {
+        botUser.usernameColor = cleanOr("usernameColor", data.usernameColor, "username-cyan");
       } else {
-        botUser[field] = data[field];
+        botUser[field] = sanitizeString(String(data[field]), 20);  
       }
       changed = true;
     }
@@ -7491,6 +8087,19 @@ socket.on("typing", (data) => {
   const currentUser = onlineUsers.get(socket.userId);
   const dbUser = allUsers.get(socket.userId);
   const SERVER_ONLY_FIELDS = ['level', 'xp', 'isAdmin', 'isDeveloper', 'isPromptEngineer'];
+    if (data.user.username !== undefined) {
+    const n = cleanUsername(data.user.username);
+    if (data.user.username !== undefined) {
+      const n = cleanUsername(data.user.username);
+      if (!n) {
+        socket.emit("error", { msg: "❌ Username must be 1-32 characters and can't contain < > \" & or control characters." });
+        delete data.user.username;
+      } else if (usernameTaken(n, socket.userId)) {
+        socket.emit("error", { msg: "❌ That username is already taken." });
+        delete data.user.username;
+      }
+}
+  }
   const ALLOWED_CLIENT_FIELDS = [
     'username', 'avatar', 'banner', 'customStatus',
     'usernameColor', 'badge', 'profileHeader', 'prestigeBadge',
@@ -7510,7 +8119,8 @@ ALLOWED_CLIENT_FIELDS.forEach(field => {
     currentUser.lastActive = Date.now();
   }
   if (data.user.lastActive) {
-    currentUser.lastActive = data.user.lastActive;
+    const la = Number(data.user.lastActive);
+    if (Number.isFinite(la)) currentUser.lastActive = Math.min(la, Date.now());
   }
 
   currentUser.level   = dbUser?.level   || 1;
@@ -7881,7 +8491,33 @@ if (socket.isBot) {
       });
     }
   });
+dmCalls.forEach((c, room) => {
+  const uid = socket.userId;
+  c.invites.forEach((inv, invitee) => {
+    if (inv.from === uid) {
+      clearTimeout(inv.timer);
+      c.invites.delete(invitee);
+      emitToUser(invitee, "callEnded", { room, reason: "canceled" });
+    }
+  });
 
+ 
+  const pending = c.invites.get(uid);
+  if (pending) {
+    clearTimeout(pending.timer);
+    c.invites.delete(uid);
+    emitToUser(pending.from, "callFailed", { msg: "Invite declined." });
+    return;
+  }
+
+  if (!c.members.has(uid)) return;
+  if (c.accepted && c.members.size > 2) {
+    c.members.delete(uid);
+    return;
+  }
+
+  endCall(room, c.accepted ? "ended" : (c.from === uid ? "canceled" : "declined"), uid);
+});
   const user = onlineUsers.get(socket.userId);
   if (!user) return;
 
@@ -8114,12 +8750,22 @@ socket.on("setGameStatus", (data) => {
   broadcastOnlineUsers();
 });
 
+const ART_URL_OK = /^(\/api\/music\/art\?|\/music\/|\/uploads\/|https:\/\/i\.ytimg\.com\/vi\/)/;
+function cleanArtUrl(u) {
+  if (typeof u !== "string" || !u) return null;
+  if (/^https?:\/\//i.test(u)) return u.length <= 2048 ? u : null;
+  if (/^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(u)) {
+    return u.length <= 300000 ? u : null;
+  }
+  return null;
+}
+
 
 socket.on("setMusicStatus", (data) => {
   if (!socket.userId || !onlineUsers.has(socket.userId)) return;
   const currentUser = onlineUsers.get(socket.userId);
   currentUser.musicStatus = data.musicStatus || null;
-  currentUser.musicArtUrl = data.musicArtUrl || null;
+  currentUser.musicArtUrl = cleanArtUrl(data.musicArtUrl);
   broadcastOnlineUsers();
 });
 
@@ -10298,7 +10944,9 @@ socket.on("diceLeaderboardGet", () => {
 
 
 function getClientIp(socket) {
-  return socket.handshake.headers['x-real-ip'] || socket.handshake.address || 'unknown';
+  const ra = socket.handshake.address || 'unknown';
+  const fromLocalProxy = ra === "127.0.0.1" || ra === "::1" || ra === "::ffff:127.0.0.1";
+  return (fromLocalProxy && socket.handshake.headers['x-real-ip']) || ra;
 }
 setInterval(() => {
   const now = Date.now();
@@ -10393,6 +11041,43 @@ const emoteUpload = multer({
     if (!allowed.includes(file.mimetype)) return cb(new Error("Invalid file type"), false);
     cb(null, true);
   }
+});
+
+const SOUNDBOARD_DIR = path.join(__dirname, "public", "soundboard");
+fs.mkdirSync(SOUNDBOARD_DIR, { recursive: true });
+
+const SOUND_EXT = { "audio/mpeg": ".mp3", "audio/mp3": ".mp3", "audio/wav": ".wav", "audio/ogg": ".ogg", "audio/webm": ".webm" };
+
+function listSoundboard() {
+  try { return fs.readdirSync(SOUNDBOARD_DIR).filter(f => /\.(mp3|wav|ogg|webm)$/i.test(f)).sort(); }
+  catch { return []; }
+}
+
+const soundUpload = multer({
+  storage: multer.diskStorage({
+    destination: (req, file, cb) => cb(null, SOUNDBOARD_DIR),
+    filename: (req, file, cb) => {
+      const ext = SOUND_EXT[file.mimetype];
+      if (!ext) return cb(new Error("Invalid file type"));
+      const base = String(req.body?.name || "").trim().toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 32)
+                   || `sound_${crypto.randomUUID().slice(0, 8)}`;
+      let name = base + ext, n = 1;
+      while (fs.existsSync(path.join(SOUNDBOARD_DIR, name))) name = `${base}_${n++}${ext}`;
+      cb(null, name);
+    }
+  }),
+  limits: { fileSize: 2 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => cb(null, !!SOUND_EXT[file.mimetype])
+});
+
+app.post("/upload-sound", requireUser, (req, res) => {
+  const u = allUsers.get(req.userId);
+  if (!u || !(u.isAdmin || u.isDeveloper)) return res.status(403).json({ error: "Admins only." });
+  soundUpload.single("sound")(req, res, (err) => {
+    if (err || !req.file) return res.status(400).json({ error: err?.message || "Invalid file" });
+    io.emit("soundboardList", listSoundboard());
+    res.json({ success: true, filename: req.file.filename });
+  });
 });
 
 app.post("/upload-emote", requireUser, emoteUpload.single("emote"), (req, res) => {
@@ -10664,8 +11349,13 @@ app.get("/api/library/file", (req, res) => {
     const range = req.headers.range;
     if (range) {
       const [startStr, endStr] = range.replace(/bytes=/, "").split("-");
-      const start = parseInt(startStr, 10);
-      const end = endStr ? parseInt(endStr, 10) : stat.size - 1;
+      let start = parseInt(startStr, 10);
+      let end = endStr ? parseInt(endStr, 10) : stat.size - 1;
+      if (Number.isNaN(start) && !Number.isNaN(end)) { start = Math.max(0, stat.size - end); end = stat.size - 1; }
+      end = Math.min(end, stat.size - 1);
+      if (Number.isNaN(start) || Number.isNaN(end) || start < 0 || start > end) {
+        return res.status(416).set("Content-Range", `bytes */${stat.size}`).end();
+      }
       res.writeHead(206, {
         "Content-Range": `bytes ${start}-${end}/${stat.size}`,
         "Accept-Ranges": "bytes",
@@ -10785,4 +11475,3 @@ server.listen(5350, '127.0.0.1', () => {
   console.log("🚀 Node.js server running on http://127.0.0.1:5350");
   console.log("📡 Socket.IO enabled with auto-reconnection");
 });
-

@@ -3219,7 +3219,7 @@ if (parsed.listId && parsed.listId.startsWith("RD")) {
   function wireEvents() {
   try {
   if (window.electronAPI?.onNativeNowPlaying) {
-   window.electronAPI.onNativeNowPlaying((np) => {
+  window.electronAPI.onNativeNowPlaying((np) => {
   window.__lastNativeNowPlaying = np;
   try {
   const music     = np?.music ?? null;

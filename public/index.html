@@ -352,11 +352,16 @@
     ">
       <h3 style="margin: 0; padding-top: 8px; font-size: 16px; font-weight: 700; white-space: nowrap;">
       <span style="position: relative; display: inline-block;">
-        <svg viewBox="0 0 32 28" xmlns="http://www.w3.org/2000/svg"
+        <svg class="xmas-hat" viewBox="0 0 32 28" xmlns="http://www.w3.org/2000/svg"
             style="position: absolute; top: -9px; left: -4px; width: 17px; height: 15px; transform: rotate(-12deg); pointer-events: none;">
           <path d="M4 22 Q6 4 20 4 Q18 12 28 20 L28 22 Z" fill="#d42426"/>
           <rect x="2" y="19" width="28" height="6" rx="3" fill="#fff"/>
           <circle cx="27" cy="19" r="3.5" fill="#fff"/>
+        </svg><svg class="hw-hat" viewBox="0 0 32 28" xmlns="http://www.w3.org/2000/svg"
+            style="position: absolute; top: -11px; left: -4px; width: 17px; height: 15px; transform: rotate(-12deg); pointer-events: none;">
+          <path d="M7 22 L16 3 Q18 0 19.5 3 L26 22 Z" fill="#2b1b3d" stroke="#8a5cc7" stroke-width="1"/>
+          <ellipse cx="16" cy="23" rx="14" ry="3.5" fill="#2b1b3d" stroke="#8a5cc7" stroke-width="1"/>
+          <rect x="9.5" y="15.5" width="12" height="3" fill="#ff7518"/>
         </svg>R</span>00TED
     </h3>
       <p style="margin: 2px 0 0 0; font-size: 12px; opacity: 0.8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Beyond identity. Beyond control. True Freedom.</p>
@@ -411,14 +416,23 @@
       <button class="voice-btn" id="screenBtn" onclick="toggleScreenShare()" title="Share Screen" style="width:55px; height:28px; border-radius:7px; background:#181818; border:none; display:flex; align-items:center; justify-content:center; cursor:pointer;">
         <img src="/svgs/sharescreen.svg" alt="Share" style="width:18px; height:18px;">
       </button>
+      <button class="voice-btn" id="soundboardBtn" onclick="toggleSoundboard()" title="Soundboard" style="width:55px; height:28px; border-radius:7px; background:#181818; border:none; display:flex; align-items:center; justify-content:center; cursor:pointer; color:#000;">
+      <svg xmlns="http://www.w3.org/2000/svg" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path stroke="none" d="M0 0h24v24H0z" fill="none"/>
+        <path d="M6 15h-2a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h2l3.5 -4.5a.8 .8 0 0 1 1.5 .5v14a.8 .8 0 0 1 -1.5 .5l-3.5 -4.5" />
+        <path d="M16 10a3.5 3.5 0 0 1 0 4" />
+        <path d="M19 7a7.5 7.5 0 0 1 0 10" />
+      </svg>
+    </button>
       <button class="voice-btn" id="hangupBtn" onclick="leaveVoice()" title="Disconnect" style="width:55px; height:28px; border-radius:7px; background:#ed4245; border:none; display:flex; align-items:center; justify-content:center; cursor:pointer;">
         <img src="/svgs/hangup.svg" alt="Leave" style="width:26px; height:26px;">
       </button>
+      
     </div>
       <div class="user" style="display:flex; align-items:center; gap:8px;">
       <div style="position:relative; flex-shrink:0;">
         <img id="vcPanelAvatar" src="/avatars/default1.png" alt="" style="width:46px; height:42px; min-width:32px; border-radius:50%; object-fit:cover; margin:0; display:block;">
-        <span id="vcStatusDot" class="status-dot status-online" style="position:absolute; top:32px; left:22px; z-index:3;"></span>
+        <span id="vcStatusDot" class="status-dot status-online" style="position:absolute; top:32px; left:30px; z-index:3;"></span>
       </div>
       <div style="display:flex; flex-direction:column; justify-content:center; min-width:0; flex:1;">
        <span id="vcPanelUsername" style="font-size:17px; font-weight:600; position:relative; display:inline-block; white-space:nowrap;"></span>
@@ -795,6 +809,27 @@
     </div>
   </div>
 <div class="setting-item">
+  <label style="color:#b9bbbe; font-size:13px; font-weight:600;">Theme</label>
+  <p style="font-size:12px; color:#72767d; margin:4px 0 0;">Seasonal looks. Only visible to you.</p>
+  <div id="themePicker" class="theme-picker">
+    <button type="button" class="theme-option" data-theme="default" style="--theme-c:#FF0000;" aria-pressed="false">
+      <span class="theme-emoji">🌑</span>
+      <span>Default</span>
+      <small>Classic R00TED</small>
+    </button>
+    <button type="button" class="theme-option" data-theme="christmas" style="--theme-c:#2e9e4f;" aria-pressed="false">
+      <span class="theme-emoji">🎄</span>
+      <span>Christmas</span>
+      <small>Ho Ho Ho!</small>
+    </button>
+    <button type="button" class="theme-option" data-theme="halloween" style="--theme-c:#ff7518;" aria-pressed="false">
+      <span class="theme-emoji">🎃</span>
+      <span>Halloween</span>
+      <small>Boo!</small>
+    </button>
+  </div>
+</div>
+<div class="setting-item">
   <label style="color:#b9bbbe; font-size:13px; font-weight:600;">Wallpaper</label>
   <div id="bgPreview" style="width:100%; height:100px; border-radius:8px; background-size:cover; background-position:center; border:2px solid #40444b; margin:8px 0;"></div>
   <div style="display:flex; gap:8px;">
@@ -888,6 +923,12 @@
   </div>
 
   <div class="setting-item">
+  <label>Soundboard</label>
+  <p style="font-size:13px; color:#b9bbbe; margin-bottom:12px;">Upload short clips (max 2 MB) for voice channels.</p>
+  <button onclick="openSoundManager()" style="background:#FF0000; border:none; color:white; padding:10px 18px; border-radius:8px; cursor:pointer; font-size:14px; font-weight:600;">Manage Sounds</button>
+</div>
+
+  <div class="setting-item">
     <label>Server Banner</label>
     <div id="serverBannerPreview" style="width:100%; height:100px; background-image:url('/avatars/evilcorp.jpg'); background-size:cover; background-position:center; border-radius:8px; border:2px solid #40444b; margin-bottom:10px;"></div>
     <button onclick="document.getElementById('serverBannerUpload').click()" style="background:#FF0000; border:none; color:white; padding:10px 18px; border-radius:8px; cursor:pointer; font-size:14px; font-weight:600;">
@@ -922,6 +963,15 @@
 
   <div id="botTokenList" style="display:flex; flex-direction:column; gap:8px;"></div>
 </div>
+
+  <div class="setting-item">
+    <label>Revoke Sessions</label>
+    <p style="font-size:13px; color:#b9bbbe; margin-bottom:12px;">
+      Logs a user out of every device right away. They can get back in with their login key. Search for a user:
+    </p>
+    <input id="revokeUserSearch" placeholder="Search username..." autocomplete="off" style="width:100%; margin-bottom:10px;">
+    <div id="revokeUserList" style="display:flex; flex-direction:column; gap:6px; max-height:260px; overflow-y:auto;"></div>
+  </div>
 
 </div>
  <div class="tab-content" id="accountTab">
@@ -1287,7 +1337,6 @@
 <script src="/games/bonusAccount.js" defer></script>
 <script src="/clientScripts/animations.js" defer></script>
 <script src="/clientScripts/script.js" defer></script>
-<script src="/clientScripts/music-player.js" defer></script>
 <script src="/clientScripts/whispers.js" defer></script>
 <script src="/games/blackjack.js" defer></script>
 <script src="/games/plinko.js" defer></script>
@@ -1308,13 +1357,15 @@
 <script src="/games/ChickenRunner.js" defer></script>
 <script src="/games/roulette.js" defer></script>
 <script src="/games/moon.js" defer></script>
+<script src="/games/draw.js" defer></script>
 <script src="/clientScripts/profilePopup.js" defer></script>
 <script src="/clientScripts/audioEmbed.js" defer></script>
 <script src="/clientScripts/streamStuff.js" defer></script>
 <script src="/clientScripts/embeds.js" defer></script>
 <script src="/clientScripts/socket.js" defer></script>
+<script src="/clientScripts/embedVoice.js" defer></script>
+<script src="/clientScripts/soundboard.js" defer></script>
 <script src="/clientScripts/notifications.js" defer></script>
-<script src="/clientScripts/jitsiStuff.js" defer></script>
 <script src="/clientScripts/reactions.js" defer></script>
 <script src="/clientScripts/Buildlinks.js" defer></script>
 <script src="/clientScripts/weatherWidget.js" defer></script>
@@ -1329,7 +1380,7 @@
 #snowCanvas {
   position: fixed; inset: 0; width: 100%; height: 100%;
   pointer-events: none; z-index: 9000;
-  will-change: transform; 
+  will-change: transform;   
 }
 
   
@@ -1364,140 +1415,544 @@
 
 </style>
 
-<canvas id="snowCanvas"></canvas>
+<style>
+ 
+  #themePicker { display:flex; gap:10px; flex-wrap:wrap; margin-top:10px; }
+  #themePicker .theme-option {
+    flex:1 1 120px; min-width:110px; display:flex; flex-direction:column; align-items:center; gap:5px;
+    padding:12px 8px 10px; background:#2b2d31; border:2px solid #40444b; border-radius:10px;
+    color:#fff; cursor:pointer; font-size:13px; font-weight:600; transition:background .15s, border-color .15s, transform .1s;
+  }
+  #themePicker .theme-option:hover { background:#36393f; }
+  #themePicker .theme-option:active { transform:scale(.97); }
+  #themePicker .theme-option.selected { border-color:var(--theme-c); background:#1e1f22; box-shadow:0 0 0 1px var(--theme-c) inset; }
+  #themePicker .theme-emoji { font-size:26px; line-height:1; }
+  #themePicker small { font-weight:400; color:#b9bbbe; font-size:11px; }
 
+  .xmas-hat, .hw-hat { display:none; }
+  body.xmas-mode .xmas-hat { display:block; }
+  body.halloween-mode .hw-hat { display:block; }
+  body:not(.xmas-mode) #snowCanvas, body:not(.xmas-mode) #santaSleigh { display:none !important; }
+
+ 
+  .web-cap {
+    position:absolute; left:0; right:0; top:0; height:28px;
+    display:block; pointer-events:none; z-index:3; opacity:.85;
+    background-repeat:repeat-x; background-position:left top; background-size:auto 100%;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 36' width='180' height='36'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23f2f4ff' stop-opacity='.55'/%3E%3Cstop offset='1' stop-color='%23f2f4ff' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='180' height='6' fill='url(%23g)'/%3E%3Cg fill='none' stroke='%23f2f4ff' stroke-linecap='round'%3E%3Cpath d='M58.3 -0.4Q63.9 4.2 68.6 10.5' stroke-width='0.22' opacity='0.48'/%3E%3Cpath d='M6.7 0.7Q-8.8 8.4 -22.5 12.1' stroke-width='0.24' opacity='0.35'/%3E%3Cpath d='M186.7 0.7Q171.2 8.4 157.5 12.1' stroke-width='0.24' opacity='0.35'/%3E%3Cpath d='M112.9 2.8Q121.3 9.7 118.2 22.1' stroke-width='0.50' opacity='0.38'/%3E%3Cpath d='M26.0 -0.5Q15.6 15.1 12.9 29.7' stroke-width='0.42' opacity='0.42'/%3E%3Cpath d='M98.6 -0.7Q85.8 6.0 68.6 13.6' stroke-width='0.31' opacity='0.51'/%3E%3Cpath d='M81.6 0.2Q88.5 14.2 101.6 27.4' stroke-width='0.38' opacity='0.64'/%3E%3Cpath d='M131.3 0.2Q146.6 7.7 164.0 12.2' stroke-width='0.25' opacity='0.47'/%3E%3Cpath d='M7.1 1.7Q20.6 12.5 25.0 25.6' stroke-width='0.44' opacity='0.52'/%3E%3Cpath d='M104.4 0.8Q115.6 18.6 127.5 34.4' stroke-width='0.22' opacity='0.57'/%3E%3Cpath d='M116.5 3.0Q126.1 12.2 138.4 19.4' stroke-width='0.21' opacity='0.46'/%3E%3Cpath d='M30.2 -0.5Q10.8 12.4 0.3 28.4' stroke-width='0.34' opacity='0.64'/%3E%3Cpath d='M210.2 -0.5Q190.8 12.4 180.3 28.4' stroke-width='0.34' opacity='0.64'/%3E%3Cpath d='M14.5 0.8Q20.0 19.0 17.9 32.8' stroke-width='0.30' opacity='0.44'/%3E%3Cpath d='M64.6 2.5Q76.3 7.4 95.7 15.5' stroke-width='0.28' opacity='0.47'/%3E%3Cpath d='M106.0 0.1Q87.6 10.4 72.3 19.9' stroke-width='0.53' opacity='0.56'/%3E%3Cpath d='M92.8 1.5Q103.6 8.4 104.8 11.9' stroke-width='0.51' opacity='0.61'/%3E%3Cpath d='M70.6 0.6Q51.9 10.7 43.7 26.1' stroke-width='0.27' opacity='0.32'/%3E%3Cpath d='M61.2 -0.8Q39.4 4.9 27.2 12.1' stroke-width='0.21' opacity='0.64'/%3E%3Cpath d='M110.5 -0.4Q100.5 6.3 93.7 17.6' stroke-width='0.50' opacity='0.70'/%3E%3Cpath d='M83.9 0.9Q67.9 5.4 55.7 12.6' stroke-width='0.49' opacity='0.32'/%3E%3Cpath d='M4.2 2.8Q5.6 6.4 6.1 15.6' stroke-width='0.38' opacity='0.69'/%3E%3Cpath d='M155.4 1.8Q143.3 12.7 139.2 20.3' stroke-width='0.39' opacity='0.60'/%3E%3Cpath d='M59.3 -0.1Q74.2 19.0 80.5 34.5' stroke-width='0.49' opacity='0.58'/%3E%3Cpath d='M40.8 1.1Q30.2 4.6 31.0 10.8' stroke-width='0.29' opacity='0.56'/%3E%3Cpath d='M-7.8 0.8Q12.5 17.3 21.9 35.5' stroke-width='0.28' opacity='0.35'/%3E%3Cpath d='M172.2 0.8Q192.5 17.3 201.9 35.5' stroke-width='0.28' opacity='0.35'/%3E%3Cpath d='M35.4 -0.2Q43.7 15.9 43.8 32.2' stroke-width='0.43' opacity='0.61'/%3E%3Cpath d='M15.3 1.6Q32.2 16.2 43.1 31.0' stroke-width='0.26' opacity='0.61'/%3E%3Cpath d='M59.9 2.2Q74.7 14.5 91.9 21.5' stroke-width='0.45' opacity='0.33'/%3E%3Cpath d='M22.9 -0.4Q32.4 16.5 50.4 29.6' stroke-width='0.54' opacity='0.55'/%3E%3Cpath d='M63.1 1.2Q56.2 6.8 38.0 10.6' stroke-width='0.38' opacity='0.67'/%3E%3Cpath d='M78.1 2.5Q86.2 8.5 100.3 17.0' stroke-width='0.28' opacity='0.51'/%3E%3Cpath d='M46.7 0.7Q32.4 16.8 21.6 33.3' stroke-width='0.40' opacity='0.66'/%3E%3Cpath d='M75.7 2.7Q76.1 11.2 75.8 25.5' stroke-width='0.35' opacity='0.33'/%3E%3Cpath d='M0.7 2.2Q-7.7 13.2 -21.6 23.5' stroke-width='0.31' opacity='0.48'/%3E%3Cpath d='M180.7 2.2Q172.3 13.2 158.4 23.5' stroke-width='0.31' opacity='0.48'/%3E%3Cpath d='M100.0 2.1Q83.6 12.6 73.2 25.7' stroke-width='0.47' opacity='0.48'/%3E%3Cpath d='M101.1 2.0Q116.5 12.3 129.2 22.6' stroke-width='0.38' opacity='0.56'/%3E%3Cpath d='M81.4 1.1Q83.1 20.1 79.9 34.6' stroke-width='0.53' opacity='0.37'/%3E%3Cpath d='M100.7 2.8Q107.7 8.7 123.8 15.3' stroke-width='0.23' opacity='0.36'/%3E%3Cpath d='M13.2 1.7Q18.7 19.1 32.5 34.0' stroke-width='0.43' opacity='0.31'/%3E%3Cpath d='M158.9 2.9Q148.2 19.1 139.8 35.5' stroke-width='0.55' opacity='0.62'/%3E%3Cpath d='M29.1 0.7Q25.9 8.5 30.1 18.5' stroke-width='0.45' opacity='0.26'/%3E%3Cpath d='M99.7 0.8Q84.8 9.6 67.0 18.4' stroke-width='0.22' opacity='0.69'/%3E%3Cpath d='M141.9 2.9Q122.9 12.5 115.0 18.8' stroke-width='0.29' opacity='0.31'/%3E%3Cpath d='M76.0 2.6Q82.6 13.0 97.7 18.4' stroke-width='0.40' opacity='0.57'/%3E%3Cpath d='M16.1 -0.8Q17.4 11.9 28.9 19.3' stroke-width='0.42' opacity='0.61'/%3E%3Cpath d='M15.1 2.4Q-0.2 17.2 -14.4 33.9' stroke-width='0.39' opacity='0.67'/%3E%3Cpath d='M195.1 2.4Q179.8 17.2 165.6 33.9' stroke-width='0.39' opacity='0.67'/%3E%3Cpath d='M48.2 -0.5Q44.4 5.1 50.0 14.7' stroke-width='0.22' opacity='0.34'/%3E%3Cpath d='M56.2 0.2Q65.0 6.6 73.8 16.8' stroke-width='0.32' opacity='0.26'/%3E%3Cpath d='M45.1 -0.9Q49.3 10.6 60.9 22.4' stroke-width='0.53' opacity='0.30'/%3E%3Cpath d='M147.4 0.7Q146.0 16.1 147.1 31.4' stroke-width='0.44' opacity='0.69'/%3E%3Cpath d='M61.7 2.3Q67.6 14.2 75.7 27.9' stroke-width='0.22' opacity='0.31'/%3E%3Cpath d='M12.7 2.0Q-0.6 10.6 -3.9 15.2' stroke-width='0.50' opacity='0.55'/%3E%3Cpath d='M192.7 2.0Q179.4 10.6 176.1 15.2' stroke-width='0.50' opacity='0.55'/%3E%3Cpath d='M50.7 -0.0Q39.6 10.1 36.7 20.9' stroke-width='0.29' opacity='0.68'/%3E%3Cpath d='M175.1 1.2Q164.1 17.4 157.7 35.3' stroke-width='0.20' opacity='0.42'/%3E%3Cpath d='M85.4 1.0Q69.3 10.7 65.1 23.1' stroke-width='0.23' opacity='0.43'/%3E%3Cpath d='M7.5 -0.9Q1.9 6.8 -5.8 14.1' stroke-width='0.46' opacity='0.55'/%3E%3Cpath d='M187.5 -0.9Q181.9 6.8 174.2 14.1' stroke-width='0.46' opacity='0.55'/%3E%3Cpath d='M128.9 2.5Q130.9 9.2 121.4 20.0' stroke-width='0.45' opacity='0.54'/%3E%3Cpath d='M7.9 2.3Q24.0 16.9 34.5 27.7' stroke-width='0.25' opacity='0.49'/%3E%3Cpath d='M90.8 2.3Q102.2 19.9 111.5 32.8' stroke-width='0.44' opacity='0.56'/%3E%3Cpath d='M41.4 -0.9Q24.2 10.3 16.4 17.5' stroke-width='0.40' opacity='0.53'/%3E%3Cpath d='M112.7 1.7Q115.9 7.8 112.0 10.8' stroke-width='0.38' opacity='0.49'/%3E%3Cpath d='M118.7 -0.7Q121.6 5.6 134.8 14.8' stroke-width='0.46' opacity='0.34'/%3E%3Cpath d='M133.2 2.9Q132.7 13.5 132.8 21.8' stroke-width='0.47' opacity='0.53'/%3E%3Cpath d='M115.7 -0.7Q106.6 5.9 91.7 14.9' stroke-width='0.40' opacity='0.26'/%3E%3Cpath d='M10.9 0.1Q18.9 12.3 22.6 27.1' stroke-width='0.38' opacity='0.46'/%3E%3Cpath d='M83.9 -0.5Q103.1 9.2 110.7 13.7' stroke-width='0.21' opacity='0.46'/%3E%3Cpath d='M147.6 2.9Q142.4 13.5 144.1 18.9' stroke-width='0.27' opacity='0.51'/%3E%3Cpath d='M25.5 1.1Q44.7 7.4 56.3 13.5' stroke-width='0.51' opacity='0.57'/%3E%3Cpath d='M41.6 2.6Q35.2 7.4 40.7 12.2' stroke-width='0.36' opacity='0.39'/%3E%3Cpath d='M25.3 0.4Q13.1 17.3 12.8 31.2' stroke-width='0.49' opacity='0.30'/%3E%3Cpath d='M-13.2 1.9Q-1.1 9.5 14.1 18.4' stroke-width='0.55' opacity='0.52'/%3E%3Cpath d='M166.8 1.9Q178.9 9.5 194.1 18.4' stroke-width='0.55' opacity='0.52'/%3E%3Cpath d='M64.9 0.7Q52.5 7.8 49.6 11.0' stroke-width='0.30' opacity='0.67'/%3E%3Cpath d='M44.9 0.1Q43.7 9.8 45.6 14.0' stroke-width='0.51' opacity='0.62'/%3E%3Cpath d='M113.6 2.7Q131.2 11.6 143.5 25.9' stroke-width='0.46' opacity='0.45'/%3E%3Cpath d='M135.5 1.6Q133.3 4.5 120.9 11.9' stroke-width='0.37' opacity='0.40'/%3E%3Cpath d='M53.6 2.0Q71.7 8.6 86.0 17.7' stroke-width='0.40' opacity='0.43'/%3E%3Cpath d='M30.1 -0.4Q20.2 14.2 10.3 32.2' stroke-width='0.52' opacity='0.70'/%3E%3Cpath d='M81.0 -0.4Q68.6 2.8 60.1 10.9' stroke-width='0.28' opacity='0.37'/%3E%3Cpath d='M102.5 2.5Q110.0 12.6 119.5 22.3' stroke-width='0.33' opacity='0.40'/%3E%3Cpath d='M11.2 0.1Q27.1 7.0 43.0 12.4' stroke-width='0.50' opacity='0.35'/%3E%3Cpath d='M48.8 -0.0Q50.8 12.4 42.0 20.6' stroke-width='0.51' opacity='0.26'/%3E%3Cpath d='M5.8 1.8Q20.3 9.5 32.7 23.1' stroke-width='0.34' opacity='0.67'/%3E%3Cpath d='M-31.4 2.4Q-20.0 8.1 0.7 17.9' stroke-width='0.38' opacity='0.56'/%3E%3Cpath d='M148.6 2.4Q160.0 8.1 180.7 17.9' stroke-width='0.38' opacity='0.56'/%3E%3Cpath d='M-10.5 1.9Q-6.0 16.6 -0.5 30.8' stroke-width='0.21' opacity='0.60'/%3E%3Cpath d='M169.5 1.9Q174.0 16.6 179.5 30.8' stroke-width='0.21' opacity='0.60'/%3E%3Cpath d='M41.9 2.7Q42.3 9.6 51.8 19.6' stroke-width='0.42' opacity='0.56'/%3E%3Cpath d='M20.2 -0.7Q19.7 9.7 21.8 23.4' stroke-width='0.41' opacity='0.25'/%3E%3Cpath d='M54.3 6.6Q47.4 17.6 40.9 28.5' stroke-width='0.27' opacity='0.41'/%3E%3Cpath d='M54.3 6.6Q39.1 9.3 26.3 12.0' stroke-width='0.21' opacity='0.52'/%3E%3Cpath d='M54.3 6.6Q47.6 13.5 43.9 20.3' stroke-width='0.40' opacity='0.72'/%3E%3Cpath d='M54.3 6.6Q57.5 9.7 62.7 12.8' stroke-width='0.33' opacity='0.61'/%3E%3Cpath d='M54.3 6.6Q67.5 13.9 77.9 21.2' stroke-width='0.35' opacity='0.39'/%3E%3Cpath d='M54.3 6.6Q46.9 8.2 35.7 9.8' stroke-width='0.27' opacity='0.40'/%3E%3Cpath d='M54.3 6.6Q50.7 11.5 41.7 16.4' stroke-width='0.35' opacity='0.38'/%3E%3Cpath d='M40.2 6.2Q32.4 7.7 26.0 9.3' stroke-width='0.26' opacity='0.74'/%3E%3Cpath d='M40.2 6.2Q42.9 8.5 50.8 10.9' stroke-width='0.32' opacity='0.70'/%3E%3Cpath d='M40.2 6.2Q30.0 11.1 13.9 16.0' stroke-width='0.48' opacity='0.45'/%3E%3Cpath d='M40.2 6.2Q55.2 14.0 67.3 21.7' stroke-width='0.21' opacity='0.60'/%3E%3Cpath d='M40.2 6.2Q42.7 13.1 47.2 20.0' stroke-width='0.25' opacity='0.30'/%3E%3Cpath d='M50.4 5.5Q47.0 16.2 45.1 26.8' stroke-width='0.43' opacity='0.44'/%3E%3Cpath d='M50.4 5.5Q46.5 8.6 40.2 11.7' stroke-width='0.26' opacity='0.54'/%3E%3Cpath d='M50.4 5.5Q53.3 12.3 53.3 19.2' stroke-width='0.34' opacity='0.58'/%3E%3Cpath d='M50.4 5.5Q58.6 12.8 68.1 20.0' stroke-width='0.31' opacity='0.51'/%3E%3Cpath d='M50.4 5.5Q43.7 8.5 40.7 11.4' stroke-width='0.22' opacity='0.57'/%3E%3Cpath d='M65.3 5.3Q73.4 13.5 83.6 21.7' stroke-width='0.28' opacity='0.30'/%3E%3Cpath d='M65.3 5.3Q54.7 14.5 42.6 23.7' stroke-width='0.48' opacity='0.31'/%3E%3Cpath d='M65.3 5.3Q76.0 11.4 81.2 17.4' stroke-width='0.49' opacity='0.47'/%3E%3Cpath d='M65.3 5.3Q72.5 11.3 79.7 17.3' stroke-width='0.48' opacity='0.38'/%3E%3Cpath d='M65.3 5.3Q56.0 12.3 42.7 19.2' stroke-width='0.43' opacity='0.57'/%3E%3Cpath d='M59.0 5.2Q49.6 11.7 40.1 18.2' stroke-width='0.32' opacity='0.37'/%3E%3Cpath d='M59.0 5.2Q62.5 14.7 66.1 24.2' stroke-width='0.36' opacity='0.37'/%3E%3Cpath d='M59.0 5.2Q57.9 10.0 61.9 14.9' stroke-width='0.39' opacity='0.39'/%3E%3Cpath d='M59.0 5.2Q65.9 17.8 67.0 30.3' stroke-width='0.25' opacity='0.36'/%3E%3Cpath d='M59.0 5.2Q59.3 17.1 62.7 29.1' stroke-width='0.36' opacity='0.65'/%3E%3Cpath d='M59.0 5.2Q47.4 13.3 38.3 21.5' stroke-width='0.28' opacity='0.42'/%3E%3Cpath d='M59.0 5.2Q64.4 10.1 70.4 14.9' stroke-width='0.26' opacity='0.41'/%3E%3Cpath d='M50.6 11.1Q58.6 17.7 60.7 24.4' stroke-width='0.35' opacity='0.40'/%3E%3Cpath d='M50.6 11.1Q43.0 17.4 29.4 23.7' stroke-width='0.23' opacity='0.51'/%3E%3Cpath d='M50.6 11.1Q40.4 18.2 25.1 25.3' stroke-width='0.21' opacity='0.43'/%3E%3Cpath d='M50.6 11.1Q60.5 13.8 64.8 16.4' stroke-width='0.37' opacity='0.72'/%3E%3Cpath d='M50.6 11.1Q56.2 22.1 62.4 33.1' stroke-width='0.28' opacity='0.65'/%3E%3Cpath d='M50.6 11.1Q44.6 12.6 37.4 14.0' stroke-width='0.39' opacity='0.40'/%3E%3Cpath d='M66.4 3.4Q61.7 4.1 54.3 4.7' stroke-width='0.47' opacity='0.67'/%3E%3Cpath d='M66.4 3.4Q57.1 8.2 49.4 12.9' stroke-width='0.39' opacity='0.34'/%3E%3Cpath d='M66.4 3.4Q77.8 5.4 89.4 7.4' stroke-width='0.32' opacity='0.66'/%3E%3Cpath d='M66.4 3.4Q63.2 8.2 59.6 13.0' stroke-width='0.40' opacity='0.48'/%3E%3Cpath d='M66.4 3.4Q78.3 13.7 88.2 23.9' stroke-width='0.33' opacity='0.32'/%3E%3Cpath d='M66.4 3.4Q55.1 12.6 44.9 21.7' stroke-width='0.21' opacity='0.64'/%3E%3Cpath d='M-35.6 14.0Q-8.9 22.8 17.8 14.2' stroke-width='0.31' opacity='0.30'/%3E%3Cpath d='M144.4 14.0Q171.1 22.8 197.8 14.2' stroke-width='0.31' opacity='0.30'/%3E%3Cpath d='M20.4 4.5Q52.8 12.2 85.1 4.5' stroke-width='0.23' opacity='0.27'/%3E%3Cpath d='M25.6 16.7Q52.6 26.9 79.5 18.3' stroke-width='0.38' opacity='0.30'/%3E%3Cpath d='M62.6 5.8Q82.8 11.1 102.9 3.3' stroke-width='0.39' opacity='0.49'/%3E%3Cpath d='M-35.2 8.1Q5.0 16.6 45.1 5.5' stroke-width='0.28' opacity='0.43'/%3E%3Cpath d='M144.8 8.1Q185.0 16.6 225.1 5.5' stroke-width='0.28' opacity='0.43'/%3E%3Cpath d='M-65.5 4.5Q-29.1 15.3 7.3 7.0' stroke-width='0.36' opacity='0.51'/%3E%3Cpath d='M114.5 4.5Q150.9 15.3 187.3 7.0' stroke-width='0.36' opacity='0.51'/%3E%3Cpath d='M111.8 13.5Q132.7 20.6 153.6 14.2' stroke-width='0.21' opacity='0.53'/%3E%3Cpath d='M28.2 9.1Q47.7 21.8 67.1 13.9' stroke-width='0.25' opacity='0.52'/%3E%3Cpath d='M-28.4 14.4Q6.7 19.8 41.7 14.0' stroke-width='0.31' opacity='0.50'/%3E%3Cpath d='M151.6 14.4Q186.7 19.8 221.7 14.0' stroke-width='0.31' opacity='0.50'/%3E%3Cpath d='M-39.9 14.0Q-15.7 19.4 8.5 13.0' stroke-width='0.29' opacity='0.40'/%3E%3Cpath d='M140.1 14.0Q164.3 19.4 188.5 13.0' stroke-width='0.29' opacity='0.40'/%3E%3Cpath d='M32.2 3.1Q76.8 9.5 121.3 3.8' stroke-width='0.35' opacity='0.50'/%3E%3Cpath d='M-29.4 16.8Q-2.4 21.9 24.6 14.3' stroke-width='0.29' opacity='0.49'/%3E%3Cpath d='M150.6 16.8Q177.6 21.9 204.6 14.3' stroke-width='0.29' opacity='0.49'/%3E%3Cpath d='M90.8 14.2Q107.0 22.7 123.2 12.2' stroke-width='0.28' opacity='0.47'/%3E%3Cpath d='M14.4 15.8Q56.2 25.7 98.1 18.0' stroke-width='0.21' opacity='0.27'/%3E%3Cpath d='M110.5 14.8Q128.8 23.1 147.1 12.8' stroke-width='0.27' opacity='0.49'/%3E%3Cpath d='M-36.9 14.7Q-0.3 22.7 36.4 13.4' stroke-width='0.35' opacity='0.33'/%3E%3Cpath d='M143.1 14.7Q179.7 22.7 216.4 13.4' stroke-width='0.35' opacity='0.33'/%3E%3Cpath d='M58.3 13.4Q100.4 18.6 142.6 14.1' stroke-width='0.44' opacity='0.39'/%3E%3Cpath d='M106.5 13.5Q128.7 17.7 150.8 13.4' stroke-width='0.30' opacity='0.44'/%3E%3Cpath d='M50.1 8.6Q76.4 16.5 102.7 11.9' stroke-width='0.39' opacity='0.26'/%3E%3Cpath d='M-25.5 19.4Q3.1 27.7 31.7 20.6' stroke-width='0.42' opacity='0.33'/%3E%3Cpath d='M154.5 19.4Q183.1 27.7 211.7 20.6' stroke-width='0.42' opacity='0.33'/%3E%3Cpath d='M96.4 17.6Q133.6 22.8 170.7 17.5' stroke-width='0.29' opacity='0.29'/%3E%3Cpath d='M59.5 4.4Q81.5 15.1 103.4 6.3' stroke-width='0.27' opacity='0.40'/%3E%3Cpath d='M55.8 19.4Q96.9 32.2 138.0 23.8' stroke-width='0.38' opacity='0.47'/%3E%3Cpath d='M39.9 7.9Q73.7 13.5 107.4 8.3' stroke-width='0.21' opacity='0.40'/%3E%3Cpath d='M110.3 3.8Q126.9 10.1 143.5 5.3' stroke-width='0.33' opacity='0.41'/%3E%3Cpath d='M74.4 8.1Q93.4 16.1 112.4 8.0' stroke-width='0.24' opacity='0.25'/%3E%3Cpath d='M-35.7 15.0Q-7.2 18.9 21.3 12.5' stroke-width='0.37' opacity='0.33'/%3E%3Cpath d='M144.3 15.0Q172.8 18.9 201.3 12.5' stroke-width='0.37' opacity='0.33'/%3E%3Cpath d='M-33.9 19.4Q-17.2 31.4 -0.5 23.0' stroke-width='0.35' opacity='0.42'/%3E%3Cpath d='M146.1 19.4Q162.8 31.4 179.5 23.0' stroke-width='0.35' opacity='0.42'/%3E%3Cpath d='M108.3 11.8Q138.1 14.8 167.9 10.1' stroke-width='0.22' opacity='0.26'/%3E%3Cpath d='M33.4 5.7Q75.8 12.4 118.1 3.5' stroke-width='0.36' opacity='0.31'/%3E%3C/g%3E%3C/svg%3E");
+  }
+  .web-cap.sm { height:12px; }
+
+ 
+  .hw-crawler {
+    position:fixed; left:0; top:0; width:0; height:0; pointer-events:none;
+    z-index:100001; will-change:transform;
+  }
+  .hw-crawler img {
+    position:absolute; left:-13px; top:-15px; width:26px; height:30px;
+    filter:drop-shadow(0 1px 2px rgba(0,0,0,.65));
+    user-select:none; -webkit-user-drag:none;
+  }
+  .hw-crawler.moving img { animation:hwScuttle .16s ease-in-out infinite alternate; }
+  .hw-thread {
+    position:fixed; width:1px; margin-left:-.5px; height:0; pointer-events:none; z-index:100000;
+    background:rgba(235,238,250,.85); transition:opacity .6s;
+  }
+  .hw-thread.cut { opacity:0; }
+  @keyframes hwScuttle { from { transform:translateX(-.8px) rotate(-4deg); } to { transform:translateX(.8px) rotate(4deg); } }
+  @media (prefers-reduced-motion: reduce) { .hw-crawler, .hw-thread { display:none !important; } }
+
+
+  body.season-bg {
+    background-image:var(--season-bg) !important; background-size:cover !important;
+    background-position:center !important; background-attachment:fixed !important;
+  }
+  body.season-banner #serverBanner { background-image:var(--season-banner) !important; }
+</style>
+
+<canvas id="snowCanvas"></canvas>
 <div id="santaSleigh"><img src="/santa.gif" alt=""></div>
+
 
 <script>
 (() => {
-  /*Add ?xmas=1 to the URL to force it for testing. */
-  const now = new Date();
-  const m = now.getMonth(), d = now.getDate();
-  const inSeason = m >= 10 || (m === 0 && d <= 3);
-  const christmasMode = inSeason || location.search.includes('xmas=1');
-
-  if (!christmasMode) {
-    document.body.classList.remove('xmas-mode');
-    ['snowCanvas', 'santaSleigh', 'xmasHat'].forEach(id =>
-      document.getElementById(id)?.remove()
-    );
-    return;
-  }
-
-  document.body.classList.add('xmas-mode');
-  const title = document.querySelector('#serverBanner h3');
-  if (title) title.style.paddingTop = '8px';
-  const BIG = [
-    '#serverBanner', '.cv-tile','.input-wrapper', '#userProfilePopup', '.settings-content',
-    '#voiceControls', '.mobile-topbar', '#liveStreamsModal > div', '#gamesMenuModal > div',
-    '#confirmModal > div', '#botTokenModal > div', '#avatarEditorModal .avatar-editor-content'
-  ];
-  const SMALL = ['.sidebar-icon-btn','.popup-btn'];
-
-  function addCap(el, small) {
-    if (el.dataset.snowy) return;
-    el.dataset.snowy = '1';
-    if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
-    const r = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
-    const cap = document.createElement('span');
-    cap.className = 'snow-cap' + (small ? ' sm' : '');
-    const inset = Math.min(r * 0.35, 8);
-    cap.style.left = cap.style.right = inset + 'px';
-    el.appendChild(cap);
-  }
-  function snowUI() {
-    BIG.forEach(s => document.querySelectorAll(s).forEach(el => addCap(el, false)));
-    SMALL.forEach(s => document.querySelectorAll(s).forEach(el => addCap(el, true)));
-  }
-
-  
-  let snowTimer = null;
-  new MutationObserver(() => {
-    if (snowTimer) return;
-    snowTimer = setTimeout(() => { snowTimer = null; snowUI(); }, 1000);
-  }).observe(document.body, { childList: true, subtree: true });
-  snowUI();
-
-
-  const canvas = document.getElementById('snowCanvas');
-  const ctx = canvas.getContext('2d', { alpha: true });
+  const KEY = 'appTheme';
+  const THEMES = ['default', 'christmas', 'halloween'];
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let W, H, flakes = [];
-  const SPRITE = 16;
-  const sprite = document.createElement('canvas');
-  sprite.width = sprite.height = SPRITE;
-  {
-    const s = sprite.getContext('2d');
-    const g = s.createRadialGradient(SPRITE/2, SPRITE/2, 0, SPRITE/2, SPRITE/2, SPRITE/2);
-    g.addColorStop(0, 'rgba(255,255,255,0.9)');
-    g.addColorStop(0.4, 'rgba(255,255,255,0.5)');
-    g.addColorStop(1, 'rgba(255,255,255,0)');
-    s.fillStyle = g;
-    s.fillRect(0, 0, SPRITE, SPRITE);
+
+  function getTheme() {
+    const q = location.search;
+    if (q.includes('xmas=1')) return 'christmas';
+    if (q.includes('halloween=1')) return 'halloween';
+    try {
+      const t = localStorage.getItem(KEY);
+      if (THEMES.includes(t)) return t;
+    } catch (e) {}
+    return 'default';
   }
 
-  function resize() {
-    W = window.innerWidth; H = window.innerHeight;
-    canvas.width = W; 
-    canvas.height = H;
-    const count = 25;
-    while (flakes.length < count) flakes.push(makeFlake(true));
-    flakes.length = count;
-  }
-  function makeFlake(randomY) {
-    return {
-      x: Math.random() * W,
-      y: randomY ? Math.random() * H : -10,
-      r: Math.random() * 2.4 + 0.8,
-      speed: Math.random() * 0.8 + 0.4,
-      drift: Math.random() * 0.6 - 0.3,
-      phase: Math.random() * Math.PI * 2
-    };
-  }
 
-let last = 0, rafId = null;
+  const xmas = (() => {
+    let active = false, rafId = null, last = 0, observer = null, snowTimer = null, santaTimer = null;
+    let W = 0, H = 0, flakes = [];
+    const canvas = document.getElementById('snowCanvas');
+    const ctx = canvas.getContext('2d', { alpha: true });
+    const santa = document.getElementById('santaSleigh');
 
-function tick(t) {
-  rafId = requestAnimationFrame(tick);
-  const dt = Math.min(t - last, 50);  
-  last = t;
-  const step = dt / 16.67;
+    const BIG = [
+      '#serverBanner', '.cv-tile', '.input-wrapper', '#userProfilePopup', '.settings-content',
+      '#voiceControls', '.mobile-topbar', '#liveStreamsModal > div', '#gamesMenuModal > div',
+      '#confirmModal > div', '#botTokenModal > div', '#avatarEditorModal .avatar-editor-content'
+    ];
+    const SMALL = ['.sidebar-icon-btn', '.popup-btn'];
 
-    ctx.clearRect(0, 0, W, H);
-    for (const f of flakes) {
-      f.y += f.speed * (f.r / 1.8 + 0.5) * step;
-      f.x += (f.drift + Math.sin(t / 1200 + f.phase) * 0.35) * step;
-      if (f.y > H + 5 || f.x < -10 || f.x > W + 10) {
-        Object.assign(f, makeFlake(false), { x: Math.random() * W });
-      }
-      const size = f.r * 4;
-      ctx.drawImage(sprite, f.x - size / 2, f.y - size / 2, size, size);
+    function addCap(el, small) {
+      if (el.dataset.snowy) return;
+      el.dataset.snowy = '1';
+      if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
+      const r = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
+      const cap = document.createElement('span');
+      cap.className = 'snow-cap' + (small ? ' sm' : '');
+      const inset = Math.min(r * 0.35, 8);
+      cap.style.left = cap.style.right = inset + 'px';
+      el.appendChild(cap);
     }
-  }
-  function start() { if (!rafId && !reduceMotion) rafId = requestAnimationFrame(tick); }
-  function stop()  { if (rafId) { cancelAnimationFrame(rafId); rafId = null; } }
+    function snowUI() {
+      BIG.forEach(s => document.querySelectorAll(s).forEach(el => addCap(el, false)));
+      SMALL.forEach(s => document.querySelectorAll(s).forEach(el => addCap(el, true)));
+    }
+    function removeCaps() {
+      document.querySelectorAll('.snow-cap').forEach(c => c.remove());
+      document.querySelectorAll('[data-snowy]').forEach(el => delete el.dataset.snowy);
+    }
 
-document.addEventListener('visibilitychange', () => document.hidden ? stop() : start());
-window.addEventListener('resize', resize);
-resize();
-start();
-  
-  const santa = document.getElementById('santaSleigh');
-  function launchSanta() {
-    if (document.hidden) return;
-    santa.classList.remove('fly');
-    void santa.offsetWidth;
-    santa.style.top = (5 + Math.random() * 20) + 'vh';
-    santa.classList.add('fly');
+    const SPRITE = 16;
+    const sprite = document.createElement('canvas');
+    sprite.width = sprite.height = SPRITE;
+    {
+      const s = sprite.getContext('2d');
+      const g = s.createRadialGradient(SPRITE / 2, SPRITE / 2, 0, SPRITE / 2, SPRITE / 2, SPRITE / 2);
+      g.addColorStop(0, 'rgba(255,255,255,0.9)');
+      g.addColorStop(0.4, 'rgba(255,255,255,0.5)');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      s.fillStyle = g;
+      s.fillRect(0, 0, SPRITE, SPRITE);
+    }
+
+    function makeFlake(randomY) {
+      return {
+        x: Math.random() * W,
+        y: randomY ? Math.random() * H : -10,
+        r: Math.random() * 2.4 + 0.8,
+        speed: Math.random() * 0.8 + 0.4,
+        drift: Math.random() * 0.6 - 0.3,
+        phase: Math.random() * Math.PI * 2
+      };
+    }
+    function resize() {
+      W = window.innerWidth; H = window.innerHeight;
+      canvas.width = W; canvas.height = H;
+      const count = 25;
+      while (flakes.length < count) flakes.push(makeFlake(true));
+      flakes.length = count;
+    }
+    function tick(t) {
+      rafId = requestAnimationFrame(tick);
+      const dt = Math.min(t - last, 50);
+      last = t;
+      const step = dt / 16.67;
+      ctx.clearRect(0, 0, W, H);
+      for (const f of flakes) {
+        f.y += f.speed * (f.r / 1.8 + 0.5) * step;
+        f.x += (f.drift + Math.sin(t / 1200 + f.phase) * 0.35) * step;
+        if (f.y > H + 5 || f.x < -10 || f.x > W + 10) {
+          Object.assign(f, makeFlake(false), { x: Math.random() * W });
+        }
+        const size = f.r * 4;
+        ctx.drawImage(sprite, f.x - size / 2, f.y - size / 2, size, size);
+      }
+    }
+    function startLoop() { if (!rafId && !reduceMotion) { last = performance.now(); rafId = requestAnimationFrame(tick); } }
+    function stopLoop()  { if (rafId) { cancelAnimationFrame(rafId); rafId = null; } }
+    function onVis() { if (!active) return; document.hidden ? stopLoop() : startLoop(); }
+
+    function launchSanta() {
+      if (document.hidden) return;
+      santa.classList.remove('fly');
+      void santa.offsetWidth;
+      santa.style.top = (5 + Math.random() * 20) + 'vh';
+      santa.classList.add('fly');
+    }
+    window.launchSanta = launchSanta;
+    santa.addEventListener('animationend', e => {
+      if (e.animationName === 'santaFly') santa.classList.remove('fly');
+    });
+    function scheduleSanta(first) {
+      const delay = first ? 20000 : (3 + Math.random() * 2) * 60000;
+      santaTimer = setTimeout(() => {
+        if (!active) return;
+        launchSanta();
+        scheduleSanta(false);
+      }, delay);
+    }
+
+    function start() {
+      if (active) return;
+      active = true;
+      document.body.classList.add('xmas-mode');
+      const title = document.querySelector('#serverBanner h3');
+      if (title) title.style.paddingTop = '8px';
+      snowUI();
+      observer = new MutationObserver(() => {
+        if (snowTimer) return;
+        snowTimer = setTimeout(() => { snowTimer = null; if (active) snowUI(); }, 1000);
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+      resize();
+      window.addEventListener('resize', resize);
+      document.addEventListener('visibilitychange', onVis);
+      startLoop();
+      scheduleSanta(true);
+    }
+    function stop() {
+      if (!active) return;
+      active = false;
+      document.body.classList.remove('xmas-mode');
+      stopLoop();
+      if (observer) { observer.disconnect(); observer = null; }
+      clearTimeout(snowTimer); snowTimer = null;
+      clearTimeout(santaTimer); santaTimer = null;
+      window.removeEventListener('resize', resize);
+      document.removeEventListener('visibilitychange', onVis);
+      ctx.clearRect(0, 0, W, H);
+      santa.classList.remove('fly');
+      removeCaps();
+    }
+    return { start, stop };
+  })();
+
+
+  const halloween = (() => {
+    let active = false, observer = null, webTimer = null, spiderTimer = null, spiderBusy = false, spiderGen = 0, spiderRaf = null;
+
+    const BIG = [
+      '#serverBanner', '.cv-tile', '.input-wrapper', '#userProfilePopup', '.settings-content',
+      '#voiceControls', '.mobile-topbar', '#liveStreamsModal > div', '#gamesMenuModal > div',
+      '#confirmModal > div', '#botTokenModal > div', '#avatarEditorModal .avatar-editor-content',
+      '.chat', '.users'
+    ];
+    const SMALL = ['.sidebar-icon-btn', '.popup-btn'];
+
+    function addWeb(el, small) {
+      if (el.dataset.webbed) return;
+      el.dataset.webbed = '1';
+      if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
+      const r = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
+      const web = document.createElement('span');
+      web.className = 'web-cap' + (small ? ' sm' : '');
+      const inset = Math.min(r * 0.35, 8);
+      web.style.left = web.style.right = inset + 'px';
+      el.appendChild(web);
+    }
+    function webUI() {
+      BIG.forEach(s => document.querySelectorAll(s).forEach(el => addWeb(el, false)));
+      SMALL.forEach(s => document.querySelectorAll(s).forEach(el => addWeb(el, true)));
+    }
+    function removeWebs() {
+      document.querySelectorAll('.web-cap').forEach(c => c.remove());
+      document.querySelectorAll('[data-webbed]').forEach(el => delete el.dataset.webbed);
+    }
+
+
+   const SPIDER_PNG = '/themes/halloween/spider.png';
+   
+    let mx = -9999, my = -9999;
+    const onMouse = e => { mx = e.clientX; my = e.clientY; };
+    const onLeave = () => { mx = my = -9999; };
+
+    const FLEE_ON = 130;    
+    const FLEE_OFF = 220;     
+    const SPAWN_CLEAR = 140;  
+    const MARGIN = 26;
+    const TAU = Math.PI * 2;
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+    function spiderHosts() {
+      const hosts = new Set();
+      document.querySelectorAll('.web-cap:not(.sm)').forEach(w => {
+        const p = w.parentElement;
+        if (!p) return;
+        const r = p.getBoundingClientRect();
+        if (r.width > 80 && r.height >= 60 && r.bottom > 0 && r.top < innerHeight - 120 &&
+            r.right > 0 && r.left < innerWidth && getComputedStyle(p).visibility !== 'hidden') hosts.add(p);
+      });
+      return [...hosts];
+    }
+
+    function spawnSpider() {
+      if (!active || document.hidden || reduceMotion || spiderBusy) return false;
+      const hosts = spiderHosts();
+      if (!hosts.length) return false;
+      const host = hosts[Math.floor(Math.random() * hosts.length)];
+      const r = host.getBoundingClientRect();
+      const vw = innerWidth, vh = innerHeight;
+
+      const y0 = Math.max(0, r.top) + 8;                                  
+      const D = Math.min(Math.max(80, vh - y0 - 90), 190 + Math.random() * 260); 
+      const lo = Math.max(r.left, 0) + 18, hi = Math.min(r.right, vw) - 18;
+      let x0 = -1;
+      for (let i = 0; i < 8; i++) {                                        
+        const cand = lo + Math.random() * Math.max(1, hi - lo);
+        if (Math.hypot(cand - mx, y0 + D - my) > SPAWN_CLEAR) { x0 = cand; break; }
+      }
+      if (x0 < 0) return false;
+
+      const gen = spiderGen;
+      spiderBusy = true;
+      const thread = document.createElement('div');
+      thread.className = 'hw-thread';
+      thread.style.left = x0 + 'px';
+      thread.style.top = y0 + 'px';
+      const bug = document.createElement('div');
+      bug.className = 'hw-crawler';
+      const img = new Image();
+      img.src = SPIDER_PNG;
+      img.alt = '';
+      img.draggable = false;
+      bug.appendChild(img);
+      document.body.append(thread, bug);
+
+      let px = x0, py = y0, heading = Math.PI / 2, rot = 0;
+      let phase = 'drop', tPhase = 0, moving = false;
+      const DROP_T = 1.7, HANG_T = 1.2 + Math.random() * 1.4;
+      let last = performance.now();
+      let endAt = 0, leaving = false, fleeing = false, pause = 0, target = null, leaveSince = 0;
+
+      const randomTarget = () => {
+        let t;
+        for (let i = 0; i < 6; i++) {
+          t = { x: MARGIN + Math.random() * (innerWidth - 2 * MARGIN), y: MARGIN + Math.random() * (innerHeight - 2 * MARGIN) };
+          if (Math.hypot(t.x - mx, t.y - my) > FLEE_ON * 1.3) break;
+        }
+        return t;
+      };
+    
+      const fleeTarget = () => {
+        let best = null, bestScore = -Infinity;
+        for (let i = 0; i < 12; i++) {
+          const a = (i / 12) * TAU;
+          const tx = clamp(px + Math.cos(a) * 280, MARGIN, innerWidth - MARGIN);
+          const ty = clamp(py + Math.sin(a) * 280, MARGIN, innerHeight - MARGIN);
+          let turn = Math.abs(((a - heading + Math.PI) % TAU + TAU) % TAU - Math.PI);
+          const score = Math.hypot(tx - mx, ty - my) - turn * 30;
+          if (score > bestScore) { bestScore = score; best = { x: tx, y: ty }; }
+        }
+        return best;
+      };
+
+      const finish = () => {
+        cancelAnimationFrame(spiderRaf); spiderRaf = null;
+        thread.remove(); bug.remove();
+        if (gen === spiderGen) {
+          spiderBusy = false;
+          if (active) scheduleSpider(15000 + Math.random() * 15000);
+        }
+      };
+      const cutThread = () => {
+        thread.classList.add('cut');
+        setTimeout(() => thread.remove(), 700);
+        phase = 'crawl'; tPhase = 0;
+        endAt = performance.now() + 25000 + Math.random() * 15000;
+        target = randomTarget();
+      };
+
+      const tick = now => {
+        spiderRaf = requestAnimationFrame(tick);
+        if (!active || gen !== spiderGen) return finish();
+        const dt = Math.min((now - last) / 1000, 0.05);
+        last = now; tPhase += dt;
+        let wantMoving = false;
+
+        if (phase === 'drop') {
+          const k = Math.min(tPhase / DROP_T, 1);
+          py = y0 + D * (1 - Math.pow(1 - k, 3));
+          px = x0 + Math.sin(tPhase * 3) * 2 * (1 - k);
+          rot = Math.sin(tPhase * 3) * 0.08;
+          thread.style.height = Math.max(0, py - y0 - 11) + 'px';
+          if (k >= 1) { phase = 'hang'; tPhase = 0; }
+        } else if (phase === 'hang') {
+          px = x0 + Math.sin(tPhase * 2.2) * 4;
+          rot = Math.sin(tPhase * 2.2) * 0.12;
+          const near = Math.hypot(px - mx, py - my) < FLEE_ON;
+          if (near || tPhase > HANG_T) cutThread();
+        } else {
+       
+          const dMouse = Math.hypot(px - mx, py - my);
+          if (!fleeing && dMouse < FLEE_ON) { fleeing = true; pause = 0; target = fleeTarget(); }
+          else if (fleeing && dMouse > FLEE_OFF) {        
+            fleeing = false;
+            target = leaving ? { x: px, y: -60 } : randomTarget();
+          }
+          if (!leaving && now > endAt) { leaving = true; leaveSince = now; if (!fleeing) target = { x: px, y: -60 }; }
+          if (leaving && now - leaveSince > 30000) return finish();   
+
+          if (pause > 0 && !fleeing) {
+            pause -= dt;
+          } else {
+            let dx = target.x - px, dy = target.y - py, dist = Math.hypot(dx, dy);
+            if (dist < 16) {
+              if (fleeing) { target = fleeTarget(); }
+              else if (!leaving) { target = randomTarget(); if (Math.random() < 0.35) pause = 0.4 + Math.random() * 1.4; }
+              dx = target.x - px; dy = target.y - py;
+            }
+            const want = Math.atan2(dy, dx);
+            const da = ((want - heading + Math.PI) % TAU + TAU) % TAU - Math.PI;
+            const maxTurn = (fleeing ? 10 : 4.5) * dt;
+            heading += clamp(da, -maxTurn, maxTurn);
+            const speed = fleeing ? 240 : 85;
+            px += Math.cos(heading) * speed * dt;
+            py += Math.sin(heading) * speed * dt;
+            wantMoving = true;
+          }
+          rot = heading - Math.PI / 2;
+          if (!leaving) { px = clamp(px, 12, innerWidth - 12); py = clamp(py, 12, innerHeight - 12); }
+          else if (py < -30) return finish();        
+        }
+
+        bug.style.transform = 'translate(' + px.toFixed(1) + 'px,' + py.toFixed(1) + 'px) rotate(' + rot.toFixed(3) + 'rad)';
+        if (wantMoving !== moving) { moving = wantMoving; bug.classList.toggle('moving', moving); }
+      };
+      spiderRaf = requestAnimationFrame(tick);
+      return true;
+    }
+
+    function scheduleSpider(delay) {
+      clearTimeout(spiderTimer);
+      spiderTimer = setTimeout(() => {
+        if (!active) return;
+        if (!spawnSpider() && !spiderBusy) scheduleSpider(8000); 
+      }, delay);
+    }
+
+    function start() {
+      if (active) return;
+      active = true;
+      document.body.classList.add('halloween-mode');
+      webUI();
+      observer = new MutationObserver(() => {
+        if (webTimer) return;
+        webTimer = setTimeout(() => { webTimer = null; if (active) webUI(); }, 1000);
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+      document.addEventListener('pointermove', onMouse, { passive: true });
+      document.documentElement.addEventListener('mouseleave', onLeave);
+      scheduleSpider(5000);
+    }
+    function stop() {
+      if (!active) return;
+      active = false;
+      document.body.classList.remove('halloween-mode');
+      if (observer) { observer.disconnect(); observer = null; }
+      clearTimeout(webTimer); webTimer = null;
+      clearTimeout(spiderTimer); spiderTimer = null;
+      document.removeEventListener('pointermove', onMouse);
+      document.documentElement.removeEventListener('mouseleave', onLeave);
+      spiderGen++; spiderBusy = false;
+      if (spiderRaf) { cancelAnimationFrame(spiderRaf); spiderRaf = null; }
+      document.querySelectorAll('.hw-crawler, .hw-thread').forEach(e => e.remove());
+      removeWebs();
+    }
+    return { start, stop };
+  })();
+
+       
+  const THEME_DIR = '/themes/';
+  const probeCache = {};
+  function findAsset(theme, file) {
+    const key = theme + '/' + file;
+    if (probeCache[key]) return probeCache[key];
+    return (probeCache[key] = new Promise(resolve => {
+      const url = THEME_DIR + theme + '/' + file;
+      const img = new Image();
+      img.onload = () => resolve(url);
+      img.onerror = () => resolve(null);
+      img.src = url;
+    }));
   }
-  window.launchSanta = launchSanta;
-  santa.addEventListener('animationend', e => {
-    if (e.animationName === 'santaFly') santa.classList.remove('fly');
+
+  let assetToken = 0, seasonIcon = null, seasonBg = null, iconTimer = null;
+  const ICON_SEL = 'img[src$="icon.png"], img[data-orig-src]';
+
+function swapIcons() {
+  document.querySelectorAll(ICON_SEL).forEach(img => {
+    if (!img.dataset.origSrc) {
+      if (!/(^|\/)icon\.png(\?.*)?$/.test(img.getAttribute('src') || '')) return;
+      img.dataset.origSrc = img.getAttribute('src');
+    }
+    const want = seasonIcon || img.dataset.origSrc;
+    if (img.getAttribute('src') !== want) img.setAttribute('src', want);
   });
-  function scheduleSanta(first) {
-    const delay = first ? 20000 : (3 + Math.random() * 2) * 60000;
-    setTimeout(() => { launchSanta(); scheduleSanta(false); }, delay);
+}
+ 
+  new MutationObserver(() => {
+    if (iconTimer || !seasonIcon) return;
+    iconTimer = setTimeout(() => { iconTimer = null; swapIcons(); }, 600);
+  }).observe(document.body, { childList: true, subtree: true });
+
+  
+  function updateBgClass() {
+    let custom = null;
+    try { custom = localStorage.getItem('customBackgroundUrl'); } catch (e) {}
+    document.body.classList.toggle('season-bg', !!seasonBg && !custom);
   }
-  scheduleSanta(true);
+  new MutationObserver(updateBgClass).observe(document.body, { attributes: true, attributeFilter: ['style'] });
+
+  async function applySeasonAssets(theme) {
+    const token = ++assetToken;
+    const [icon, bg, banner] = await Promise.all([
+      findAsset(theme, 'icon.png'), findAsset(theme, 'v.png'), findAsset(theme, 'r00ted-banner.png')
+    ]);
+    if (token !== assetToken) return;  
+
+    const root = document.documentElement.style;
+    seasonIcon = icon;
+    seasonBg = bg;
+    if (bg) root.setProperty('--season-bg', 'url("' + bg + '")'); else root.removeProperty('--season-bg');
+    if (banner) root.setProperty('--season-banner', 'url("' + banner + '")'); else root.removeProperty('--season-banner');
+    document.body.classList.toggle('season-banner', !!banner);
+    updateBgClass();
+    swapIcons();
+  }
+
+
+  const LABELS = { default: 'Default', christmas: 'Christmas', halloween: 'Halloween' };
+
+  function applyTheme(theme) {
+    window.electronAPI?.overlaySetTheme?.(theme);
+    if (theme !== 'christmas') xmas.stop();
+    if (theme !== 'halloween') halloween.stop();
+    if (theme === 'christmas') xmas.start();
+    if (theme === 'halloween') halloween.start();
+    applySeasonAssets(theme);
+
+    document.querySelectorAll('#themePicker .theme-option').forEach(btn => {
+      const on = btn.dataset.theme === theme;
+      btn.classList.toggle('selected', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+
+  document.getElementById('themePicker')?.addEventListener('click', e => {
+    const btn = e.target.closest('.theme-option');
+    if (!btn) return;
+    const theme = btn.dataset.theme;
+    if (!THEMES.includes(theme)) return;
+    try { localStorage.setItem(KEY, theme); } catch (err) {}
+    applyTheme(theme);
+    if (typeof window.showToast === 'function') window.showToast(LABELS[theme] + ' theme applied');
+  });
+
+  window.setAppTheme = t => { if (THEMES.includes(t)) { try { localStorage.setItem(KEY, t); } catch (e) {} applyTheme(t); } };
+  applyTheme(getTheme());
 })();
 </script>

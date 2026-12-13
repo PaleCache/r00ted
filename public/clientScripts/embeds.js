@@ -1,3 +1,113 @@
+
+function parseRumbleUrl(raw) {
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+    if (!["rumble.com", "www.rumble.com"].includes(url.hostname)) return null;
+
+    const embed = url.pathname.match(/^\/embed\/([a-z0-9.]+)\/?$/i);
+    if (embed) return { embedId: embed[1], pub: url.searchParams.get("pub") };
+
+    if (/^\/v[a-z0-9]+-[^/]*\.html$/i.test(url.pathname)) return { watchUrl: url.href };
+  } catch {}
+  return null;
+}
+
+function buildRumbleElement(info, originalUrl) {
+  const green = "#85c742";
+  const make = (tag, css) => {
+    const el = document.createElement(tag);
+    if (css) el.style.cssText = css;
+    return el;
+  };
+
+  const wrapper = make("div", `display:flex; flex-direction:column; width:550px; max-width:100%;
+    min-width:0; box-sizing:border-box; border-radius:4px; overflow:hidden; background:#1e1f22;
+    border-left:4px solid rgb(68 66 66); margin:4px 0;`);
+    wrapper.className = "yt-embed-wrapper rumble-embed-wrapper";
+
+  const meta = make("div", "padding:8px 12px 4px; display:flex; align-items:center; gap:8px;");
+  const icon = make("img", "width:16px; height:16px; border-radius:2px;");
+  icon.src = "https://rumble.com/favicon.ico";
+  const label = make("span", `color:${green}; font-size:12px; font-weight:600;`);
+  label.textContent = "Rumble";
+  meta.append(icon, label);
+
+  const title = make("a", `color:${green}; font-size:14px; font-weight:600; padding:0 12px 8px;
+    min-width:0; text-decoration:none; white-space:nowrap; overflow:hidden;
+    text-overflow:ellipsis; display:block;`);
+  title.href = originalUrl;
+  title.target = "_blank";
+  title.rel = "noopener noreferrer";
+  title.textContent = "Rumble Video";
+
+  const stage = make("div", `position:relative; width:100%; padding-bottom:56.25%;
+    cursor:pointer; overflow:hidden; background:#000;`);
+  const thumb = make("img", `position:absolute; inset:0; width:100%; height:100%;
+    object-fit:cover; display:none;`);
+  const playBtn = make("div", `position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+    width:68px; height:68px; background:rgba(0,0,0,0.75); border-radius:50%; display:flex;
+    align-items:center; justify-content:center; transition:background 0.15s; pointer-events:none;`);
+  playBtn.innerHTML = `<svg width="30" height="30" viewBox="0 0 24 24" fill="white"><path d="M8 5v14l11-7z"/></svg>`;
+
+  let player = info.embedId ? { embedId: info.embedId, pub: info.pub } : null;
+  let failed = false;
+
+  const unload = () => {
+    stage.replaceChildren(thumb, playBtn);
+    stage.style.cursor = "pointer";
+    stage.onclick = load;
+  };
+
+  function load() {
+    if (!player) {
+      if (failed) window.open(originalUrl, "_blank", "noopener");
+      return;
+    }
+    const src = new URL(`https://rumble.com/embed/${encodeURIComponent(player.embedId)}/`);
+    if (player.pub) src.searchParams.set("pub", player.pub);
+    src.searchParams.set("autoplay", "2");
+
+       const iframe = make("iframe", "position:absolute; inset:0; width:100%; height:100%; max-width:100%; border:none;");
+    iframe.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
+    iframe.allowFullscreen = true;
+    iframe.title = "Rumble video player";
+    iframe.src = src.href;
+
+    const closeBtn = make("div", `position:absolute; top:0; right:8px; z-index:10; cursor:pointer;
+      background:rgba(0,0,0,0.85); color:#fff; border-radius:4px; padding:4px 8px; font-size:12px;`);
+    closeBtn.textContent = "✕";
+    closeBtn.title = "Unload player";
+    closeBtn.onclick = (e) => { e.stopPropagation(); unload(); };
+
+    stage.replaceChildren(iframe, closeBtn);
+    stage.style.cursor = "default";
+    stage.onclick = null;
+  }
+
+  stage.onmouseenter = () => playBtn.style.background = "rgba(255,0,0,0.9)";
+  stage.onmouseleave = () => playBtn.style.background = "rgba(0,0,0,0.75)";
+  unload();
+
+  fetch(`/api/rumble?url=${encodeURIComponent(info.watchUrl || originalUrl)}`, {
+    headers: { Authorization: "Bearer " + localStorage.getItem("chatToken") }
+  })
+    .then(res => (res.ok ? res.json() : Promise.reject()))
+    .then(data => {
+      player = player || { embedId: data.embedId, pub: data.pub };
+      if (data.title) title.textContent = data.author ? `${data.author} - ${data.title}` : data.title;
+      if (data.thumbnail) {
+        thumb.src = data.thumbnail;
+        thumb.style.display = "block";
+      }
+    })
+    .catch(() => { failed = true; });
+
+  wrapper.append(meta, title, stage);
+  return wrapper;
+}
+
+
 function buildEmbedElement(m) {
   const embedDiv = document.createElement("div");
   embedDiv.style.borderLeft = `4px solid ${m.embed.color || "#5865F2"}`;
@@ -73,6 +183,16 @@ function buildEmbedElement(m) {
       fieldsContainer.appendChild(fieldDiv);
     });
     embedDiv.appendChild(fieldsContainer);
+  }
+
+    if (m.embed.video) {
+    const rumble = parseRumbleUrl(m.embed.video);
+    if (rumble) {
+      embedDiv.style.width = "500px";
+      embedDiv.style.maxWidth = "100%";
+      embedDiv.style.boxSizing = "border-box";
+      embedDiv.appendChild(buildRumbleElement(rumble, m.embed.video));
+    }
   }
 
 

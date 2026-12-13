@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     getAppVersion: () => ipcRenderer.invoke('get-app-version'),
     pttSetKey: (accel) => ipcRenderer.send('ptt-set-key', accel),
     onPttState: (cb) => ipcRenderer.on('ptt-state', (_e, down) => cb(down)),
+    overlaySetTheme: (theme) => ipcRenderer.send('overlay-set-theme', theme),
    getRunningGames: () => {
     return new Promise((resolve) => {
       const handler = (event, game) => {

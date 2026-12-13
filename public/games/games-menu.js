@@ -106,6 +106,12 @@
             },
 
             {
+                label: "Draw",
+                icon: `<path stroke="none" d="M0 0h24v24H0z" fill="none" /><path d="M3 21v-4a4 4 0 1 1 4 4h-4" /><path d="M21 3a16 16 0 0 0 -12.8 10.2" /><path d="M21 3a16 16 0 0 1 -10.2 12.8" /><path d="M10.6 9a9 9 0 0 1 4.4 4.4" />`,
+                open: () => window.openDraw && window.openDraw()
+            },
+
+            {
                 label: "Moon",
                 icon: `<path d="M21 12.8A8.5 8.5 0 1 1 11.2 3 A6.5 6.5 0 0 0 21 12.8Z" />`,
                 open: () => window.openMoon && window.openMoon()

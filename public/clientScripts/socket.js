@@ -41,7 +41,6 @@ socket.on("roleList", (roles) => {
 
 let serverConfigReceived = false;
 socket.on("serverConfig", (data) => {
-  JITSI_CONFIG = data.jitsi;
   SERVER_CONFIG = data;
   renderUsers(currentUsers);
   loadUserBackground();
@@ -63,15 +62,19 @@ socket.on("serverConfig", (data) => {
   }
 
  
-  loadJitsiLibrary()
-    .then(() => initJitsi())
-    .then(() => {
-      console.log("Jitsi ready");
-      enableVoiceChannelButtons();
-    })
-    .catch(err => {
-      console.error("❌ Jitsi init failed:", err);
-    });
+  JITSI_CONFIG = data.jitsi || {};
+  window.voiceProvider = data.voiceProvider || "livekit";
+
+  if (!window.voiceReady) {                
+    const useJitsi = window.voiceProvider === "jitsi";
+    (useJitsi ? loadJitsiLibrary().then(() => initJitsi()) : loadLivekitLibrary())
+      .then(() => {
+        console.log(`${window.voiceProvider} ready`);
+        window.voiceReady = window.livekitReady = true;  
+        enableVoiceChannelButtons();
+      })
+      .catch(err => console.error("❌ Voice init failed:", err));
+  }
 });
 
 socket.on("forceRedirect", (data) => {
@@ -83,7 +86,7 @@ socket.on("forceRedirect", (data) => {
 
 socket.on("voiceStateUpdate", (data) => {
   if (data?.userId) {
-    voiceStates.set(data.userId, { isMuted: !!data.isMuted, isDeafened: !!data.isDeafened });
+    voiceStates.set(data.userId, { isMuted: !!data.isMuted, isDeafened: !!data.isDeafened, muteReason: data.isMuted ? String(data.muteReason || "").slice(0, 80) : "" });
     updateVoiceUI();
   }
 });
@@ -202,10 +205,10 @@ socket.on("prestigeUnlocked", (data) => {
       animation: fadeIn 0.3s ease;
     `;
     toast.innerHTML = `
-      <img src="${p.badge}" style="width:40px;height:40px;border-radius:50%;border:2px solid #FF0000">
+      <img src="${escapeHtml(p.badge)}" style="width:40px;height:40px;border-radius:50%;border:2px solid #FF0000">
       <div>
         <div style="font-size:16px;">🏆 Prestige Unlocked!</div>
-        <div style="font-size:13px;color:#FF0000;">${p.label} Badge Level ${p.level}</div>
+        <div style="font-size:13px;color:#FF0000;">${escapeHtml(String(p.label))} Badge Level ${Number(p.level) || 0}</div>
       </div>
     `;
     document.body.appendChild(toast);
@@ -243,12 +246,12 @@ socket.on("forumPostsList", (data) => {
     textCol.style.cssText = "flex:1; min-width:0;";
     textCol.innerHTML = `
       <div style="display:flex; align-items:center; gap:8px; margin-bottom:6px;">
-        <img src="${sanitizeAvatar(post.avatar)}" style="width:24px;height:24px;border-radius:50%;">
-        <span class="username-wrapper ${post.usernameColor}">${escapeHtml(post.username)}</span>
+        <img src="${escapeHtml(sanitizeAvatar(post.avatar))}" style="width:24px;height:24px;border-radius:50%;">
+        <span class="username-wrapper ${escapeHtml(post.usernameColor)}">${escapeHtml(post.username)}</span>
       </div>
       <div style="color:#fff; font-weight:700; font-size:15px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(post.title)}</div>
       <div style="display:flex; align-items:center; margin-top:4px;">
-        <span style="color:#b9bbbe; font-size:12px;">${post.replyCount} repl${post.replyCount === 1 ? "y" : "ies"}</span>
+        <span style="color:#b9bbbe; font-size:12px;">${Number(post.replyCount) || 0} repl${post.replyCount === 1 ? "y" : "ies"}</span>
         <span style="color:#72767d; font-size:12px; margin-left: 11px;">${formatTime(post.lastActivity)}</span>
       </div>
     `;
@@ -510,29 +513,14 @@ socket.on("connect", () => {
     console.log("🔄 This is a RECONNECT");
     currentUsers = [];
     typingUsers.clear();
-
-    if (connection) {
-      try { connection.disconnect(); } catch (e) {}
-      connection = null;
-      window.jitsiInitialized = false;
-    }
-
-    const savedRoom = currentVoiceRoom; 
-    currentVoiceRoom = null;
-
-    if (savedRoom) {
-      const tryRejoin = async () => {
-        try {
-          if (!window.jitsiInitialized) {
-            await initJitsi(15000);
-          }
-          await joinVoiceChannel(savedRoom);
-          console.log("Rejoined voice after reconnect:", savedRoom);
-        } catch (err) {
-          console.error("❌ Auto-rejoin failed:", err);
-        }
-      };
-      setTimeout(tryRejoin, 1500);
+    if (room && currentVoiceRoom) {
+      const slug = currentVoiceRoom;
+      socket.emit("voiceJoin", {
+        roomName: slug, userId: user.id, username: user.username, avatar: user.avatar,
+        usernameColor: user.usernameColor, level: user.level || 1, badge: user.badge || null
+      });
+      socket.emit("voiceStateChange", { isMuted: isCurrentlyMuted, isDeafened: isDeafened, reason: (typeof myMuteReason !== "undefined" && isCurrentlyMuted) ? myMuteReason : "" });
+      socket.emit("requestVoiceStates", { roomName: slug });
     }
   }
 
@@ -547,6 +535,16 @@ socket.on("connect", () => {
   }, 500);
 });
 
+
+socket.on("sessionsRevoked", (data) => {
+  showToast(`Logged ${data?.username || "user"} out of all devices.`);
+});
+
+socket.on("gateTokenIssued", (data) => {
+  if (typeof data?.token !== "string" || !data.token) return;
+  token = data.token;                              
+  localStorage.setItem("chatToken", data.token);    
+});
 
 socket.on("sessionIssued", (data) => {
   if (!data?.id || !data?.sessionToken) return;
@@ -598,22 +596,6 @@ socket.on("messageEdited", (data) => {
 
 socket.on("userPropertiesUpdated", (data) => {
   const { userId, properties } = data;
-  if (conference && userId !== user.id) {
-    const participant = conference.getParticipantById(userId);
-    if (participant) {
-      if (properties.username) participant.setDisplayName(properties.username);
-      if (properties.avatar) participant.setProperty("avatar", properties.avatar);
-      if (properties.usernameColor) participant.setProperty("usernameColor", properties.usernameColor);
-      if (properties.badge !== undefined) participant.setProperty("badge", properties.badge || "");
-      if (properties.customStatus) participant.setProperty("customStatus", properties.customStatus);
-      if (properties.level) participant.setProperty("level", String(properties.level));
-      if (properties.banner !== undefined) participant.setProperty("banner", properties.banner);
-      if (properties.profileHeader !== undefined) participant.setProperty("profileHeader", properties.profileHeader);
-      if (properties.profileGradient !== undefined) user.profileGradient = properties.profileGradient;
-      if (properties.profileEffect !== undefined) user.profileEffect = properties.profileEffect;
-      
-    }
-  }
 
    if (userId === user.id) {
     if (properties.isAdmin !== undefined) user.isAdmin = properties.isAdmin;
@@ -630,7 +612,11 @@ socket.on("userPropertiesUpdated", (data) => {
   }
 
 
-    if (conference) {
+  if (conference && userId === user.id) {
+    ["avatar", "usernameColor", "badge", "customStatus", "banner", "profileHeader"].forEach(k => {
+      if (properties[k] !== undefined) conference.setLocalParticipantProperty(k, properties[k] || "");
+    });
+    //if (properties.username) conference.setLocalDisplayName(properties.username);
     conference.setLocalParticipantProperty("isAdmin", String(user.isAdmin || false));
     conference.setLocalParticipantProperty("isDeveloper", String(user.isDeveloper || false));
     conference.setLocalParticipantProperty("isPromptEngineer", String(user.isPromptEngineer || false));
@@ -846,7 +832,7 @@ socket.on("voiceRoomUpdate", (data) => {
   const countEl = document.getElementById(`vcCount-${roomName}`);
   if (countEl) {
     if (roomName === currentVoiceRoom) {
-      const localCount = (conference ? remoteTracks.size + 1 : 0);
+      const localCount = (room ? room.remoteParticipants.size + 1 : 0);
       countEl.textContent = localCount;
     } else {
       countEl.textContent = count;
@@ -909,7 +895,7 @@ socket.on("channelList", (channels) => {
   renderChannelList(channels);
   
  
-  if (window.jitsiInitialized) {
+  if (window.livekitReady) {
     enableVoiceChannelButtons();
   }
   
@@ -917,7 +903,7 @@ socket.on("channelList", (channels) => {
     const countEl = document.getElementById(`vcCount-${roomName}`);
     if (!countEl) return;
     if (roomName === currentVoiceRoom) {
-      countEl.textContent = remoteTracks.size + 1;
+      countEl.textContent = room ? room.remoteParticipants.size + 1 : 1;
     } else {
       countEl.textContent = participants.length;
     }

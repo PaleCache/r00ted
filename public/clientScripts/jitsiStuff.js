@@ -222,7 +222,7 @@ conference.on(
 
  conference.on(JitsiMeetJS.events.conference.CONFERENCE_JOINED, () => {
   console.log("Conference joined:", roomSlug);
-
+  setVoiceJoining(roomSlug, false);
   conference.setDisplayName(user.username);
   conference.setLocalParticipantProperty("userId", user.id);
   conference.setLocalParticipantProperty("avatar", user.avatar);
@@ -611,7 +611,6 @@ function positionCallView() {
   const chat = document.querySelector(STAGE_CHAT_SELECTOR);
   let r = chat ? chat.getBoundingClientRect() : null;
   if (!r || r.width < 50 || r.height < 50) {
-    console.warn('[callview] STAGE_CHAT_SELECTOR matched nothing usable:', STAGE_CHAT_SELECTOR, '- using fallback position');
     const side = document.querySelector('.sidebar2-content') || document.querySelector('.voice-channel');
     let left = 0;
     let el = side;
@@ -981,22 +980,38 @@ pipBtn.addEventListener("click", (e) => {
     `${participantId}:${isScreenShare ? 'screen' : 'camera'}`);
   wrapper.appendChild(controls);
  
-  const volumeWrap = document.createElement("div");
-  volumeWrap.className = "ss-volume";
-  const volumeSlider = document.createElement("input");
-  volumeSlider.type = "range";
-  volumeSlider.min = "0";
-  volumeSlider.max = "200";
-  volumeSlider.value = "100";
-  const volumePct = document.createElement("span");
-  volumePct.className = "ss-volume-pct";
-  volumePct.textContent = "100%";
-  volumeSlider.addEventListener("input", (e) => {
+const volumeWrap = document.createElement("div");
+volumeWrap.className = "ss-volume";
+
+const volumeSlider = document.createElement("input");
+volumeSlider.type = "range";
+volumeSlider.min = "0";
+volumeSlider.max = "200";
+
+const volumePct = document.createElement("span");
+volumePct.className = "ss-volume-pct";
+
+const paintVolume = () => {
+  const p = (Number(volumeSlider.value) / 200) * 100;
+  volumeSlider.style.setProperty('background',
+    `linear-gradient(to right, #ff0000 0%, #ff0000 ${p}%, #3a3c42 ${p}%, #3a3c42 100%)`,
+    'important');
+};
+
+const savedVol = currentVolumeSliders.get(participantId);
+const storedVol = localStorage.getItem(`vol_${participantId}`);
+const startVol = savedVol ?? (storedVol ? parseFloat(storedVol) : 1);
+volumeSlider.value = Math.round(startVol * 100);
+volumePct.textContent = volumeSlider.value + "%";
+paintVolume();
+
+volumeSlider.addEventListener("input", (e) => {
   const percent = parseInt(e.target.value);
   volumePct.textContent = percent + "%";
   const volume = Math.max(0, Math.min(2, percent / 100));
   applyVolumeToUser(participantId, volume);
-  });
+  paintVolume();
+});
   volumeWrap.appendChild(volumeSlider);
   volumeWrap.appendChild(volumePct);
   wrapper.appendChild(volumeWrap);
@@ -1011,41 +1026,62 @@ pipBtn.addEventListener("click", (e) => {
   track.attach(video);
 
   let stallTimeout = null;
-  let metadataLoaded = false;
+  let streamReady = false;
+  const isDesktop = (() => {
+    try { return track.getVideoType && track.getVideoType() === 'desktop'; } catch (e) { return isScreenShare; }
+  })();
+  const STALL_MS = isDesktop ? 15000 : 5000;
+  const MAX_TRIES = 3;
 
   const clearStallWatch = () => {
     if (stallTimeout) {
       clearTimeout(stallTimeout);
       stallTimeout = null;
+      video.__mpStallTimeout = null;
     }
   };
 
-  const attemptReattach = (attempt = 1) => {
-    if (metadataLoaded) return;
-    console.warn(`⚠️ Video stalled for ${participantId}, attempting reattach (try ${attempt})`);
-
-    try { track.detach(video); } catch (e) {}
-    try { track.attach(video); } catch (e) {}
-
-    if (attempt < 3) {
-      stallTimeout = setTimeout(() => attemptReattach(attempt + 1), 5000);
-      video.__mpStallTimeout = stallTimeout;
-    } else {
-      loadingText.textContent = "Having trouble loading this stream. Try refreshing.";
-      console.error(`❌ Gave up on video for ${participantId} after 3 reattach attempts`);
-    }
-  };
-
-  stallTimeout = setTimeout(() => attemptReattach(1), 5000);
-  video.__mpStallTimeout = stallTimeout;
-
-  video.addEventListener('loadedmetadata', () => {
-    metadataLoaded = true;
+  const markReady = () => {
+    if (streamReady) return;
+    streamReady = true;
     clearStallWatch();
     loading.style.display = "none";
     video.style.opacity = "1";
     video.play().catch(e => console.error("Play error:", e));
-  }, { once: true });
+  };
+
+  const attemptReattach = (attempt = 1) => {
+    if (streamReady) return;
+    if (!video.isConnected) return;
+    let muted = false;
+    try { muted = track.isMuted(); } catch (e) {}
+    if (muted) {
+      stallTimeout = setTimeout(() => attemptReattach(attempt), STALL_MS);
+      video.__mpStallTimeout = stallTimeout;
+      return;
+    }
+
+    console.warn(`⚠️ Video stalled for ${participantId}, attempting reattach (try ${attempt})`);
+    try { track.detach(video); } catch (e) {}
+    video.srcObject = null;
+    video.load();
+    try { track.attach(video); } catch (e) {}
+
+    if (attempt < MAX_TRIES) {
+      stallTimeout = setTimeout(() => attemptReattach(attempt + 1), STALL_MS);
+      video.__mpStallTimeout = stallTimeout;
+    } else {
+      loadingText.textContent = "Still waiting for the stream...";
+      console.error(`❌ No video for ${participantId} after ${MAX_TRIES} reattach attempts`);
+    }
+  };
+
+  stallTimeout = setTimeout(() => attemptReattach(1), STALL_MS);
+  video.__mpStallTimeout = stallTimeout;
+  video.addEventListener('loadedmetadata', markReady);
+  video.addEventListener('loadeddata', markReady);
+  video.addEventListener('resize', markReady);
+  video.addEventListener('playing', markReady);
  
 video.addEventListener('leavepictureinpicture', () => {
   const screenContainer = document.getElementById("screenContainer");
@@ -1611,6 +1647,7 @@ probe("mixed output", destination.stream);
 
 
 function leaveVoice() {
+  setVoiceJoining(null, false);
   try { setCallView(false); } catch (e) {}
   const roomSlug = currentVoiceRoom || document.querySelector('.voice-channel.active')?.dataset.room;
   currentVoiceRoom = null;
@@ -1658,6 +1695,7 @@ function leaveVoice() {
     lastLoudAt.clear();
     speakingState.clear();
     isCurrentlyMuted = false;
+    myMuteReason = "";
     isDeafened = false;
 
     try { document.getElementById('muteBtn')?.classList.remove('muted'); } catch (e) {}
@@ -1728,7 +1766,26 @@ function leaveVoice() {
   }
 }
 
+let joiningRoomTimer = null;
+function setVoiceJoining(roomSlug, on) {
+  clearTimeout(joiningRoomTimer);
+  document.querySelectorAll('.voice-channel.joining').forEach(el => {
+    el.classList.remove('joining');
+    el.querySelector('.vc-join-spinner')?.remove();
+  });
+  if (!on || !roomSlug) return;
+
+  const item = document.querySelector(`.voice-channel[data-room="${roomSlug}"]`);
+  if (!item) return;
+  item.classList.add('joining');
+  const spin = document.createElement('span');
+  spin.className = 'vc-join-spinner';
+  item.insertBefore(spin, item.querySelector(`#vcCount-${roomSlug}`) || null);
+  joiningRoomTimer = setTimeout(() => setVoiceJoining(roomSlug, false), 16000);
+}
+
 async function joinVoiceChannelWithTimeout(roomSlug, timeout = 15000) {
+  setVoiceJoining(roomSlug, true); 
   const timeoutPromise = new Promise((_, reject) =>
     setTimeout(() => reject(new Error("Voice join timeout")), timeout)
   );
@@ -1737,7 +1794,8 @@ async function joinVoiceChannelWithTimeout(roomSlug, timeout = 15000) {
     await Promise.race([joinVoiceChannel(roomSlug), timeoutPromise]);
   } catch (error) {
     console.error("Voice join failed:", error);
-   showToast("Failed to join voice. Please try again.");
+    setVoiceJoining(roomSlug, false);
+    showToast("Failed to join voice. Please try again.");
     leaveVoice();
   }
 }
@@ -1751,11 +1809,12 @@ function toggleDeafen() {
   else audio.muted = isDeafened;
 });
   document.getElementById('deafenBtn').classList.toggle('muted', isDeafened);
-  voiceStates.set(user.id, { isMuted: isCurrentlyMuted, isDeafened: isDeafened });
+  voiceStates.set(user.id, { isMuted: isCurrentlyMuted, isDeafened: isDeafened, muteReason: myMuteReason });
   socket.emit("voiceStateChange", {
     userId: user.id,
     isMuted: isCurrentlyMuted,
-    isDeafened: isDeafened
+    isDeafened: isDeafened,
+    reason: myMuteReason
   });
 
   updateVoiceUI();
@@ -1799,83 +1858,6 @@ liveStreamsModal.querySelector('.settings-close').addEventListener('click', func
     }
   });
 });
-
-
-let currentEmbeddedIframe = null;
-
-function joinEmbeddedJitsi() {
-  const modal = document.getElementById('embeddedJitsiModal');
-  modal.innerHTML = '';
-  const windowDiv = document.createElement('div');
-  windowDiv.className = 'jitsi-embed-window';
-  windowDiv.id = 'jitsiEmbedWindow';
-  
-  const header = document.createElement('div');
-  header.className = 'jitsi-embed-header';
-  header.innerHTML = `
-    <span style="font-weight:600; font-size:18px;">🕪 Voice Chat (Embedded)</span>
-    <button onclick="closeEmbeddedJitsi()" style="background:none; border:none; color:#FF0000; font-size:32px; cursor:pointer;">✕</button>
-  `;
-  
-  const iframeContainer = document.createElement('div');
-  iframeContainer.id = 'jitsiEmbedContainer';
-  iframeContainer.style.cssText = 'flex:1; background:#000; position:relative; overflow:hidden;';
-  
-  const iframe = document.createElement('iframe');
-  iframe.id = 'jitsiEmbedFrame';
-  iframe.style.cssText = 'width:100%; height:100%; border:none;';
-  iframe.allow = 'camera; microphone; fullscreen; display-capture; screen-wake-lock; clipboard-read; clipboard-write;';
-  
-  const roomName = JITSI_CONFIG.roomName
-  const config = [
-    `config.prejoinPageEnabled=false`,
-    `config.startWithAudioMuted=${JITSI_CONFIG.startWithAudioMuted || false}`,
-    `config.startWithVideoMuted=${JITSI_CONFIG.startWithVideoMuted || true}`,
-    `config.disableDeepLinking=true`,
-    `config.constraints.video.height.ideal=${JITSI_CONFIG.constraints?.video?.height?.ideal || 1080}`,
-    `config.constraints.video.height.max=${JITSI_CONFIG.constraints?.video?.height?.ideal || 1080}`,
-    `config.constraints.video.width.ideal=${JITSI_CONFIG.constraints?.video?.width?.ideal || 1920}`,
-    `config.constraints.video.width.max=${JITSI_CONFIG.constraints?.video?.width?.ideal || 1920}`,
-    `config.desktopSharingFrameRate.min=5`,
-    `config.desktopSharingFrameRate.max=30`
-  ].join('&');
-
-  iframe.src = `https://${JITSI_CONFIG.embeddomain}/${roomName}#${config}`;
-  iframeContainer.appendChild(iframe);
-  
-  const resizeHandle = document.createElement('div');
-  resizeHandle.className = 'jitsi-resize-handle';
-  
-  windowDiv.appendChild(header);
-  windowDiv.appendChild(iframeContainer);
-  windowDiv.appendChild(resizeHandle);
-  modal.appendChild(windowDiv);
-  modal.classList.add('show');
-  
-  makeDraggableAndResizable(windowDiv, header);
-  
-  currentEmbeddedIframe = iframe;
-  document.getElementById('vcCount-embed').textContent = '1+';
-}
-
-
-
-
-
-function closeEmbeddedJitsi() {
-  const modal = document.getElementById('embeddedJitsiModal');
-  const container = document.getElementById('jitsiEmbedContainer');
-  const win = document.getElementById('jitsiEmbedWindow');
-  if (win?._cleanupDrag) win._cleanupDrag();
-  
-  container.innerHTML = '';
-  modal.classList.remove('show');
-  modal.innerHTML = ''; 
-  currentEmbeddedIframe = null;
-  
-  document.getElementById('vcCount-embed').textContent = '0';
-}
-
 
 
 function onRemoteTrackRemoved(track) {
@@ -1936,14 +1918,15 @@ function onRemoteTrackRemoved(track) {
 function updateVoiceUI() {
   voiceStates.set(user.id, { 
     isMuted: isCurrentlyMuted, 
-    isDeafened: isDeafened 
+    isDeafened: isDeafened,
+    muteReason: myMuteReason
   });
 
   const container = document.getElementById('voiceParticipants');
   if (!container) return;
 
-  function rowSig(id, avatar, username, colorClass, level, badge, isAdmin, isDeveloper, isPromptEngineer, prestigeBadge, customRoleIds, isMuted, isDeafened, streamStatus) {
-    return [id, avatar, username, colorClass, level, badge, isAdmin, isDeveloper, isPromptEngineer, prestigeBadge, (customRoleIds||[]).join(","), isMuted, isDeafened, streamStatus || ""].join("|");
+  function rowSig(id, avatar, username, colorClass, level, badge, isAdmin, isDeveloper, isPromptEngineer, prestigeBadge, customRoleIds, isMuted, isDeafened, streamStatus, muteReason) {
+    return [id, avatar, username, colorClass, level, badge, isAdmin, isDeveloper, isPromptEngineer, prestigeBadge, (customRoleIds||[]).join(","), isMuted, isDeafened, streamStatus || "", muteReason || ""].join("|");
   }
 
   const existingRows = new Map();
@@ -1954,7 +1937,7 @@ function updateVoiceUI() {
   {
     const id = "local";
     const localStreamStatus = window.currentStreamStatus || null;
-    const sig = rowSig(id, user.avatar, user.username, user.usernameColor || "username-cyan", user.level || 1, user.badge || null, user.isAdmin || false, user.isDeveloper || false, user.isPromptEngineer || false, user.prestigeBadge || null, user.customRoleIds || [], isCurrentlyMuted, isDeafened, localStreamStatus);
+    const sig = rowSig(id, user.avatar, user.username, user.usernameColor || "username-cyan", user.level || 1, user.badge || null, user.isAdmin || false, user.isDeveloper || false, user.isPromptEngineer || false, user.prestigeBadge || null, user.customRoleIds || [], isCurrentlyMuted, isDeafened, localStreamStatus, myMuteReason);
     const existing = existingRows.get(id);
     usedIds.add(id);
     if (existing && existing.dataset.vpRowSig === sig) {
@@ -1993,7 +1976,7 @@ function updateVoiceUI() {
     const stateKey = participant.getProperty("userId") || id;
     const state = voiceStates.get(stateKey) || { isMuted: false, isDeafened: false };
 
-    const sig = rowSig(id, avatar, username, colorClass, level, badge, isAdmin, isDeveloper, isPromptEngineer, prestigeBadge, remoteCustomRoleIds, state.isMuted, state.isDeafened, streamStatus);
+    const sig = rowSig(id, avatar, username, colorClass, level, badge, isAdmin, isDeveloper, isPromptEngineer, prestigeBadge, remoteCustomRoleIds, state.isMuted, state.isDeafened, streamStatus, state.muteReason);
     const existing = existingRows.get(id);
     usedIds.add(id);
 
@@ -2079,7 +2062,7 @@ metaSpan.appendChild(levelBadge);
   if (state.isMuted) {
     const muteIcon = document.createElement('img');
     muteIcon.src = '/svgs/mic-on.svg';
-    muteIcon.title = 'Muted';
+    muteIcon.title = state.muteReason ? `Muted: ${state.muteReason}` : 'Muted';
     muteIcon.style.cssText = 'width:14px;height:14px;opacity:0.9;filter:brightness(0)saturate(100%)invert(13%)sepia(99%)saturate(3465%)hue-rotate(0deg)brightness(104%);';
     metaSpan.appendChild(muteIcon);
   }
@@ -2195,20 +2178,138 @@ if (!audioGainNodes.has(participantId)) {
 audioGainNodes.get(participantId).gain.value = isDeafened ? 0 : clampedVolume;
 }
 
-function toggleMute() {
+
+
+let myMuteReason = "";
+
+function cleanMuteReasonText(v) {
+  return String(v == null ? "" : v)
+    .replace(/[\u0000-\u001f\u007f\u200B-\u200F\u2060\uFEFF]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 80);
+}
+
+function muteWithReason(reason) {
+  const r = cleanMuteReasonText(reason);
+  if (!isCurrentlyMuted) { toggleMute(r); return; }  
+  myMuteReason = r;                                  
+  voiceStates.set(user.id, { isMuted: true, isDeafened: isDeafened, muteReason: r });
+  socket.emit("voiceStateChange", { userId: user.id, isMuted: true, isDeafened: isDeafened, reason: r });
+  updateVoiceUI();
+  updateVcStatusText();
+}
+
+function openMuteReasonPopover(anchor) {
+  document.getElementById("muteReasonPopover")?.remove();
+
+  const pop = document.createElement("div");
+  pop.id = "muteReasonPopover";
+  pop.style.cssText = "position:fixed; z-index:30003; width:260px; box-sizing:border-box; background:rgba(0,0,0,0.9); border:1px solid #3a3c42; border-radius:10px; padding:12px; visibility:hidden;";
+
+  const label = document.createElement("div");
+  label.textContent = isCurrentlyMuted ? "Change your mute reason" : "Mute with a reason";
+  label.style.cssText = "color:#fff; font-size:13px; font-weight:600; margin-bottom:8px;";
+
+  const input = document.createElement("input");
+  input.type = "text";
+  input.maxLength = 80;
+  input.placeholder = "e.g. eating, brb, mic issues";
+  input.value = isCurrentlyMuted ? myMuteReason : "";
+  input.style.cssText = "width:100%; box-sizing:border-box; padding:8px 10px; border-radius:6px; border:1px solid #40444b; background:#1e1f22; color:#fff; font-size:13px; outline:none;";
+
+  const row = document.createElement("div");
+  row.style.cssText = "display:flex; gap:8px; justify-content:flex-end; margin-top:10px;";
+
+  const cancel = document.createElement("button");
+  cancel.type = "button";
+  cancel.textContent = "Cancel";
+  cancel.style.cssText = "background:#40444b; border:none; color:#fff; padding:6px 12px; border-radius:6px; cursor:pointer; font-size:12px;";
+
+  const ok = document.createElement("button");
+  ok.type = "button";
+  ok.textContent = isCurrentlyMuted ? "Update" : "Mute";
+  ok.style.cssText = "background:#FF0000; border:none; color:#fff; padding:6px 14px; border-radius:6px; cursor:pointer; font-size:12px; font-weight:600;";
+
+  row.append(cancel, ok);
+  pop.append(label, input, row);
+  document.body.appendChild(pop);
+
+  const r = anchor.getBoundingClientRect();
+  const left = Math.min(Math.max(8, r.left + r.width / 2 - 130), window.innerWidth - pop.offsetWidth - 8);
+  const top = Math.max(8, r.top - pop.offsetHeight - 8);
+  pop.style.left = left + "px";
+  pop.style.top = top + "px";
+  pop.style.visibility = "visible";
+
+  const outside = (e) => { if (!pop.contains(e.target)) close(); };
+  function close() {
+    pop.remove();
+    document.removeEventListener("pointerdown", outside, true);
+  }
+  const submit = () => { muteWithReason(input.value); close(); };
+
+  cancel.onclick = close;
+  ok.onclick = submit;
+  input.addEventListener("keydown", (e) => {
+    e.stopPropagation();                       
+    if (e.key === "Enter") { e.preventDefault(); submit(); }
+    else if (e.key === "Escape") close();
+  });
+  document.addEventListener("pointerdown", outside, true);
+  input.focus();
+}
+
+(function initMuteReasonTriggers() {
+  const SEL = '#muteBtn, [data-act="muteBtn"]';
+  let pressTimer = null, longPressed = false;
+
+  document.getElementById("muteBtn")?.setAttribute("title", "Mute (right-click or long-press to add a reason)");
+
+  document.addEventListener("contextmenu", (e) => {
+    const btn = e.target.closest && e.target.closest(SEL);
+    if (!btn || !localAudioTrack) return;         
+    e.preventDefault();
+    openMuteReasonPopover(btn);
+  });
+
+  document.addEventListener("touchstart", (e) => {
+    const btn = e.target.closest && e.target.closest(SEL);
+    if (!btn || !localAudioTrack) return;
+    clearTimeout(pressTimer);
+    pressTimer = setTimeout(() => {
+      longPressed = true;
+      openMuteReasonPopover(btn);
+      setTimeout(() => { longPressed = false; }, 700);
+    }, 500);
+  }, { passive: true });
+  ["touchend", "touchmove", "touchcancel"].forEach(ev =>
+    document.addEventListener(ev, () => clearTimeout(pressTimer), { passive: true }));
+
+  
+  document.addEventListener("click", (e) => {
+    if (longPressed && e.target.closest && e.target.closest(SEL)) {
+      e.preventDefault(); e.stopPropagation(); longPressed = false;
+    }
+  }, true);
+})();
+
+function toggleMute(reason) {
   if (!localAudioTrack) return;
 
   isCurrentlyMuted = !isCurrentlyMuted;
+  myMuteReason = isCurrentlyMuted ? cleanMuteReasonText(typeof reason === "string" ? reason : "") : "";
 
   applyMicState();
   if (shareMix?.micGain) shareMix.micGain.gain.value = isCurrentlyMuted ? 0 : 1;
 
   document.getElementById('muteBtn').classList.toggle('muted', isCurrentlyMuted);
-  voiceStates.set(user.id, { isMuted: isCurrentlyMuted, isDeafened: isDeafened });
+  voiceStates.set(user.id, { isMuted: isCurrentlyMuted, isDeafened: isDeafened, muteReason: myMuteReason });
   socket.emit("voiceStateChange", {
     userId: user.id,
     isMuted: isCurrentlyMuted,
-    isDeafened: isDeafened
+    isDeafened: isDeafened,
+    reason: myMuteReason
   });
 
   updateVoiceUI();
@@ -2338,11 +2439,11 @@ function updateVcStatusText() {
 
 
   if (isDeafened && isCurrentlyMuted) {
-    statusEl.textContent = 'Muted & Deafened';
+    statusEl.textContent = 'Muted & Deafened' + (myMuteReason ? ': ' + myMuteReason : '');
   } else if (isDeafened) {
     statusEl.textContent = 'Deafened';
   } else if (isCurrentlyMuted) {
-    statusEl.textContent = 'Muted';
+    statusEl.textContent = 'Muted' + (myMuteReason ? ': ' + myMuteReason : '');
   } else if (user.customStatus) {
     statusEl.textContent = user.customStatus;
   } else {
@@ -2495,3 +2596,31 @@ async function toggleCamera() {
     }
   }
 }
+
+const RED_SLIDERS = '.ss-volume input[type="range"], #sbVol, [id*="olume"] input[type="range"], input[type="range"][id*="vol"]';
+
+function paintRange(el) {
+  const min = Number(el.min) || 0;
+  const max = Number(el.max) || 100;
+  const p = ((Number(el.value) - min) / (max - min)) * 100;
+  el.style.setProperty('-webkit-appearance', 'none', 'important');
+  el.style.setProperty('appearance', 'none', 'important');
+  el.style.setProperty('height', '4px', 'important');
+  el.style.setProperty('border-radius', '2px', 'important');
+  el.style.setProperty('background',
+    `linear-gradient(to right, #ff0000 ${p}%, #3a3c42 ${p}%)`, 'important');
+}
+
+document.addEventListener('input', e => {
+  if (e.target.matches?.(RED_SLIDERS)) paintRange(e.target);
+}, true);
+
+new MutationObserver(muts => {
+  muts.forEach(m => m.addedNodes.forEach(n => {
+    if (n.nodeType !== 1) return;
+    if (n.matches?.(RED_SLIDERS)) paintRange(n);
+    n.querySelectorAll?.(RED_SLIDERS).forEach(paintRange);
+  }));
+}).observe(document.body, { childList: true, subtree: true });
+
+document.querySelectorAll(RED_SLIDERS).forEach(paintRange);

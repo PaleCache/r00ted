@@ -1217,6 +1217,15 @@ app.on('will-quit', () => {
   globalShortcut.unregisterAll();
 });
 
+let overlayTheme = 'default';
+
+ipcMain.on('overlay-set-theme', (event, theme) => {
+  overlayTheme = typeof theme === 'string' ? theme : 'default';
+  if (overlayWindow && overlayReady) {
+    overlayWindow.webContents.send('theme-update', overlayTheme);
+  }
+});
+
 ipcMain.on('overlay-config-ack', () => {
   overlayReady = true;
   console.log('✅ overlay acked config, requesting fresh voice push');
@@ -1318,7 +1327,8 @@ ipcMain.on('overlay-set-display', (event, displayId) => {
       serverUrl: CONFIG.serverUrl || 'http://127.0.0.1:5350/',
       position: { x: null, y: null },
       enabled: overlaySettings.enabled,
-      version: app.getVersion()
+      version: app.getVersion(),
+      theme: overlayTheme  
     });
   }
 });

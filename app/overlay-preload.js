@@ -15,4 +15,5 @@ contextBridge.exposeInMainWorld('overlayAPI', {
   savePosition: (pos) => ipcRenderer.send('overlay-save-position', pos),
   onMusicLevel: (cb) => ipcRenderer.on('music-level', (e, level) => cb(level)),
   onPingUpdate: (cb) => ipcRenderer.on('ping-update', (e, ping) => cb(ping)),
+  onThemeUpdate: (cb) => ipcRenderer.on('theme-update', (_e, theme) => cb(theme)),
 });

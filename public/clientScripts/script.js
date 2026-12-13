@@ -810,7 +810,7 @@ function updateBannerPreview() {
   if (!preview) return;
 
   if (user.banner && user.banner.trim() !== "") {
-    preview.style.backgroundImage = `url('${sanitizeAvatar(user.banner)}')`;
+    preview.style.backgroundImage = `${cssUrl(user.banner)}`;
     preview.style.backgroundSize = "cover";
     preview.style.backgroundPosition = "center";
   } else {
@@ -1346,6 +1346,11 @@ function sanitizeAvatar(src) {
     if (u.protocol === "http:" || u.protocol === "https:" || u.protocol === "blob:") return u.href;
   } catch {}
   return "/avatars/default1.png";
+}
+
+
+function cssUrl(u) {
+  return "url(" + JSON.stringify(sanitizeAvatar(u)) + ")";
 }
 
   if ("Notification" in window) {
@@ -2756,6 +2761,16 @@ if (isImageUrl(part)) {
 
           container.appendChild(wrapper);
         }
+        return;
+      }
+
+       const rumbleInfo = parseRumbleUrl(part);
+      if (rumbleInfo) {
+        const player = buildRumbleElement(rumbleInfo, part);
+        player.style.width = "500px";
+        player.style.maxWidth = "100%";
+        player.style.margin = "4px 0";
+        container.appendChild(player);
         return;
       }
 
@@ -5624,7 +5639,7 @@ settingsBtn.onclick = () => {
     updateNamePreview(user.usernameColor || 'username-cyan');
     const headerPreview = document.getElementById("profileHeaderPreview");
   if (headerPreview && user.profileHeader) {
-    headerPreview.style.backgroundImage = `url('${sanitizeAvatar(user.profileHeader)}')`;
+    headerPreview.style.backgroundImage = `${cssUrl(user.profileHeader)}`;
   } else if (headerPreview) {
     headerPreview.style.backgroundImage = 'linear-gradient(135deg, #000000, #ffffff)';
   }
@@ -5913,12 +5928,13 @@ function showLevelUpNotification(newLevel) {
 let xpInterval = null;
 let connection = null;
 let conference = null;
+let room = null; 
 let localAudioTrack = null;
 let remoteTracks = new Map();
 
 function enableVoiceChannelButtons() {
   const buttons = document.querySelectorAll('.voice-channel');
-  if (!window.jitsiInitialized || buttons.length === 0) {
+  if (!window.livekitReady || buttons.length === 0) {
    
     setTimeout(enableVoiceChannelButtons, 500);
     return;
@@ -5937,13 +5953,14 @@ function startConnectionHealthCheck() {
     if (window.jitsiInitializing) {
       return;
     }
-    if (!connection || !window.jitsiInitialized) {
+    if (!connection || !window.livekitReady) {
       console.warn("⚠️ Jitsi connection lost, reinitializing...");
-      window.jitsiInitialized = false;
+      window.livekitReady = false;
       connection = null;
 
    initJitsi()
   .then(() => {
+    window.livekitReady = window.voiceReady = true;
     enableVoiceChannelButtons();
     socket.emit("getChannels");
     if (currentVoiceRoom) {
@@ -7551,9 +7568,9 @@ xhr.setRequestHeader("Authorization", `Bearer ${localStorage.getItem("chatToken"
       user.profileHeader = data.url;
       localStorage.setItem("chatUser", JSON.stringify(user));
       const preview = document.getElementById("profileHeaderPreview");
-      if (preview) preview.style.backgroundImage = `url('${sanitizeAvatar(user.profileHeader)}')`;
+      if (preview) preview.style.backgroundImage = `${cssUrl(user.profileHeader)}`;
       const popupBanner = document.getElementById('popupBanner');
-      if (popupBanner) popupBanner.style.backgroundImage = `url('${sanitizeAvatar(user.profileHeader)}')`;
+      if (popupBanner) popupBanner.style.backgroundImage = `${cssUrl(user.profileHeader)}`;
       if (socket && socket.connected) {
         socket.emit("updateUser", {
           user: {
@@ -7777,15 +7794,15 @@ document.getElementById('saveCropBtn').addEventListener('click', () => {
         } else if (currentCropType === 'banner') {
           user.banner = data.url;
           const preview = document.getElementById('bannerPreview');
-          if (preview) preview.style.backgroundImage = `url('${sanitizeAvatar(user.banner)}')`;
+          if (preview) preview.style.backgroundImage = `${cssUrl(user.banner)}`;
         } else if (currentCropType === 'profileHeader') {
           user.profileHeader = data.url;
           const preview = document.getElementById('profileHeaderPreview');
-          if (preview) preview.style.backgroundImage = `url('${sanitizeAvatar(user.profileHeader)}')`;
+          if (preview) preview.style.backgroundImage = `${cssUrl(user.profileHeader)}`;
         } else if (currentCropType === 'serverBanner') {
           socket.emit('updateServerBanner', { url: data.url });
           const preview = document.getElementById('serverBannerPreview');
-          if (preview) preview.style.backgroundImage = `url('${sanitizeAvatar(data.url)}')`;
+          if (preview) preview.style.backgroundImage = `${cssUrl(data.url)}`;
           showToast('Server banner updated!');
           return;
         } else if (currentCropType === 'emote') {
@@ -7924,7 +7941,7 @@ xhr.setRequestHeader("Authorization", `Bearer ${localStorage.getItem("chatToken"
       localStorage.setItem("chatUser", JSON.stringify(user));
       
       const preview = document.getElementById("bannerPreview");
-      if (preview) preview.style.backgroundImage = `url('${sanitizeAvatar(user.banner)}')`;
+      if (preview) preview.style.backgroundImage = `${cssUrl(user.banner)}`;
       
       if (socket && socket.connected) {
         socket.emit("updateUser", {
@@ -7989,7 +8006,7 @@ xhr.setRequestHeader("Authorization", `Bearer ${localStorage.getItem("chatToken"
       localStorage.setItem("chatUser", JSON.stringify(user));
       
       const preview = document.getElementById("profileHeaderPreview");
-      if (preview) preview.style.backgroundImage = `url('${sanitizeAvatar(user.profileHeader)}')`;
+      if (preview) preview.style.backgroundImage = `${cssUrl(user.profileHeader)}`;
       
       if (socket && socket.connected) {
         socket.emit("updateUser", {
@@ -8231,9 +8248,9 @@ voiceChannels.forEach(ch => {
     item.appendChild(count);
 
     item.onclick = () => {
-      if (!window.jitsiInitialized) {showToast("⏳ Voice server still connecting, please wait..."); return; }
+      if (!window.livekitReady) {showToast("⏳ Voice server still connecting, please wait..."); return; }
       if (isEmbed) { joinEmbeddedJitsi(ch.id); return; }
-      if (item.classList.contains("active")) { leaveVoice(); return; }
+      if (currentVoiceRoom === ch.id) { leaveVoice(); return; }
       joinVoiceChannelWithTimeout(ch.id);
     };
 
@@ -8274,13 +8291,14 @@ voiceChannels.forEach(ch => {
 
 if (currentVoiceRoom) {
     const active = document.querySelector(`.voice-channel[data-room="${currentVoiceRoom}"]`);
+    if (active) active.classList.add('active'); 
     if (active && voicePanel) {
       active.parentNode.insertBefore(voicePanel, active.nextSibling);
       voicePanel.style.display = 'flex';
     }
   }
 
-  if (window.jitsiInitialized) {
+  if (window.livekitReady) {
     enableVoiceChannelButtons();
   }
 
@@ -8316,7 +8334,7 @@ function renderVoiceChannel(ch, container) {
   item.appendChild(count);
 
   item.onclick = () => {
-    if (item.classList.contains("active")) { leaveVoice(); return; }
+    if (currentVoiceRoom === ch.id) { leaveVoice(); return; }
     joinVoiceChannelWithTimeout(ch.id);
   };
 
@@ -8748,8 +8766,8 @@ function applyServerBanner(url) {
   const bannerEl = document.getElementById('serverBanner');
   const previewEl = document.getElementById('serverBannerPreview');
   if (url) {
-    if (bannerEl) bannerEl.style.backgroundImage = `url('${sanitizeAvatar(url)}')`;
-    if (previewEl) previewEl.style.backgroundImage = `url('${sanitizeAvatar(url)}')`;
+    if (bannerEl) bannerEl.style.backgroundImage = `${cssUrl(url)}`;
+    if (previewEl) previewEl.style.backgroundImage = `${cssUrl(url)}`;
   } else {
     if (bannerEl) { bannerEl.style.backgroundImage = 'none'; bannerEl.style.backgroundColor = '#000'; }
     if (previewEl) { previewEl.style.backgroundImage = 'none'; previewEl.style.backgroundColor = '#000'; }
@@ -8968,7 +8986,11 @@ async function initAudioTab() {
 
     startAudioPreview(inputSelect.value);
 
-    inputSelect.onchange = () => startAudioPreview(inputSelect.value);
+    inputSelect.onchange = () => {
+    startAudioPreview(inputSelect.value);   
+    applyMicLive(inputSelect.value);       
+    };
+  outputSelect.onchange = () => applySpeakerLive(outputSelect.value);
 
   } catch (err) {
     micStatusText.textContent = "❌ Microphone permission denied";
@@ -8986,40 +9008,23 @@ async function initAudioTab() {
     });
   }
 
-  if (currentVoiceRoom && localAudioTrack) {
-    const room = currentVoiceRoom;
-    stopAudioPreview();
-    settingsModal.classList.remove("show");
-    try {
-      leaveVoice();
-      await new Promise(r => setTimeout(r, 800));
-      await joinVoiceChannelWithTimeout(room);
-      if (inputId && localAudioTrack) {
-        try {
-          const newTracks = await JitsiMeetJS.createLocalTracks({
-            devices: ["audio"],
-            micDeviceId: inputId,
-            constraints: { audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true } }
-          });
-          const newTrack = newTracks[0];
-          await conference.replaceTrack(localAudioTrack, newTrack);
-          localAudioTrack.dispose();
-          localAudioTrack = newTrack;
-          currentActiveAudioTrack = newTrack;
-          applyMicState();
-          newTrack.addEventListener(
-          JitsiMeetJS.events.track.TRACK_AUDIO_LEVEL_CHANGED,
-          (level) => handleAudioLevel("local", level)
-        );
-        } catch (e) {
-          console.warn("Track replace after rejoin failed:", e);
-        }
-      }
-    } catch (err) {
-      console.error("Rejoin failed:", err);
-     showToast("❌ Failed to rejoin voice. Please rejoin manually.");
+if (currentVoiceRoom && room) {
+  stopAudioPreview();
+  settingsModal.classList.remove("show");
+  try {
+    if (inputId) {
+      await room.switchActiveDevice('audioinput', inputId);
+      const pub = room.localParticipant.getTrackPublication(LivekitClient.Track.Source.Microphone);
+      localAudioTrack = pub?.audioTrack || localAudioTrack;
+      currentActiveAudioTrack = localAudioTrack;
+      applyMicState();
     }
-  } else {
+    showToast('🎙️ Microphone changed.');
+  } catch (err) {
+    console.error('Mic switch failed:', err);
+    showToast('❌ Could not switch microphone: ' + (err?.message || err.name));
+  }
+} else {
    showToast("Preferences saved. They'll apply next time you join voice.");
   }
 };
@@ -9108,6 +9113,34 @@ function initPttSettings() {
 let audioLoopbackNode = null;
 let micLoopbackEnabled = false;
 
+
+async function applyMicLive(inputId) {
+  if (!inputId) return;
+  localStorage.setItem('preferredAudioInput', inputId);
+  if (!room) return;                      
+  try {
+    try {
+      await room.switchActiveDevice('audioinput', inputId, true);
+    } catch (e) {
+      await room.switchActiveDevice('audioinput', inputId);   
+    }
+    const pub = room.localParticipant.getTrackPublication(LivekitClient.Track.Source.Microphone);
+    localAudioTrack = pub?.audioTrack || localAudioTrack;
+    currentActiveAudioTrack = localAudioTrack;
+    applyMicState();
+  } catch (err) {
+    console.error('Mic switch failed:', err);
+    showToast('❌ Could not switch microphone: ' + (err?.message || err.name));
+  }
+}
+
+async function applySpeakerLive(outputId) {
+  if (!outputId) return;
+  localStorage.setItem('preferredAudioOutput', outputId);
+  document.querySelectorAll('audio').forEach(el => el.setSinkId?.(outputId).catch(() => {}));
+  if (room) room.switchActiveDevice('audiooutput', outputId).catch(() => {});
+}
+
 async function startAudioPreview(deviceId) {
   stopAudioPreview();
   const micLevelBar = document.getElementById("micLevelBar");
@@ -9146,7 +9179,7 @@ async function startAudioPreview(deviceId) {
     filter.type = "lowpass";
     filter.frequency.value = 8000;
     audioLoopbackNode = audioPreviewContext.createGain();
-    audioLoopbackNode.gain.value = 0;
+    audioLoopbackNode.gain.value = micLoopbackEnabled ? 0.6 : 0;
 
     source.connect(filter);
     filter.connect(audioLoopbackNode);
@@ -10309,6 +10342,55 @@ document.querySelector('[data-tab="adminPanel"]')?.addEventListener("click", () 
 });
 
 
+function renderRevokeUserList() {
+  const list = document.getElementById("revokeUserList");
+  const input = document.getElementById("revokeUserSearch");
+  if (!list || !input) return;
+  list.replaceChildren();
+  const q = input.value.trim().toLowerCase();
+  if (!q) return;
+
+  const matches = (currentUsers || [])
+    .filter(u => u && u.id && u.id !== user.id && !u.isBot &&
+                 String(u.username || "").toLowerCase().includes(q))
+    .slice(0, 20);
+
+  if (!matches.length) {
+    const empty = document.createElement("div");
+    empty.style.cssText = "color:#72767d; font-size:12px; padding:6px 0;";
+    empty.textContent = "No matching users.";
+    list.appendChild(empty);
+    return;
+  }
+
+  matches.forEach(u => {
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex; align-items:center; gap:10px; padding:6px 4px;";
+
+    const img = document.createElement("img");
+    img.src = sanitizeAvatar(u.avatar);
+    img.style.cssText = "width:28px; height:28px; border-radius:50%; flex-shrink:0;";
+
+    const name = document.createElement("span");
+    name.textContent = u.username;
+    name.style.cssText = "flex:1; color:#e6e6e7; font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;";
+
+    const btn = document.createElement("button");
+    btn.textContent = "Revoke";
+    btn.style.cssText = "background:#ed4245; border:none; color:white; padding:6px 12px; border-radius:6px; cursor:pointer; font-size:12px; font-weight:600;";
+    btn.onclick = () => showConfirmModal(
+      `Log ${u.username} out of every device? They can sign back in with their login key.`,
+      () => socket.emit("adminRevokeSessions", { userId: u.id }),
+      { title: "Revoke sessions?", confirmLabel: "Revoke" }
+    );
+
+    row.append(img, name, btn);
+    list.appendChild(row);
+  });
+}
+document.getElementById("revokeUserSearch")?.addEventListener("input", renderRevokeUserList);
+
+
 const DEFAULT_AVATAR_COUNT = 9;
 
 function openDefaultAvatarPicker() {
@@ -10463,3 +10545,78 @@ document.getElementById("accountKeyCopyBtn").addEventListener("click", (e) => {
   const key = getLoginKey();
   if (key) copyWithFeedback(e.currentTarget, key);
 });
+
+(function initMembersToggle() {
+  const KEY = "membersListCollapsed";
+  const list = document.getElementById("usersList");
+  if (!list || document.getElementById("membersHeader")) return;
+
+  const ICON_COLLAPSE = `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z"/><path d="M15 4v16"/><path d="M9 10l2 2l-2 2"/></svg>`;
+  const ICON_EXPAND = `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z"/><path d="M15 4v16"/><path d="M11 10l-2 2l2 2"/></svg>`;
+
+  const style = document.createElement("style");
+  style.textContent = `
+    #membersHeader {
+      display: flex; align-items: center; justify-content: flex-start;
+      padding: 6px 10px 0 10px; background: transparent;
+    }
+    .members-toggle-btn {
+      width: 28px; height: 28px; padding: 0; display: flex; align-items: center; justify-content: center;
+      background: transparent; border: none; border-radius: 6px; color: #b9bbbe; cursor: pointer;
+      transition: color .15s, background .15s;
+    }
+    .members-toggle-btn:hover { color: #fff; background: rgba(255,255,255,.08); }
+    #membersExpandBtn {
+      display: none; position: fixed; top: 1px; right: 12px; z-index: 100000;
+      background: rgba(17,18,20,.9);
+    }
+    @media (max-width: 768px) { #membersHeader, #membersExpandBtn { display: none !important; } }
+    @media (min-width: 769px) {
+      body.users-collapsed #usersList { display: none !important; }
+      body.users-collapsed #membersExpandBtn { display: flex; }
+      body.users-collapsed #scrollToBottomBtn { right: 20px !important; }
+      body.users-collapsed #markReadBtn { right: 59px !important; }
+    }
+  `;
+  document.head.appendChild(style);
+
+  const header = document.createElement("div");
+  header.id = "membersHeader";
+  const collapseBtn = document.createElement("button");
+  collapseBtn.type = "button";
+  collapseBtn.className = "members-toggle-btn";
+  collapseBtn.title = "Hide Member List";
+  collapseBtn.innerHTML = ICON_COLLAPSE;
+  header.appendChild(collapseBtn);
+
+  const expandBtn = document.createElement("button");
+  expandBtn.id = "membersExpandBtn";
+  expandBtn.type = "button";
+  expandBtn.className = "members-toggle-btn";
+  expandBtn.title = "Show Member List";
+  expandBtn.innerHTML = ICON_EXPAND;
+  document.body.appendChild(expandBtn);
+
+  function apply(collapsed) {
+    document.body.classList.toggle("users-collapsed", collapsed);
+    try { localStorage.setItem(KEY, collapsed ? "1" : "0"); } catch (e) {}
+    requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
+  }
+  collapseBtn.addEventListener("click", () => apply(true));
+  expandBtn.addEventListener("click", () => apply(false));
+
+  function attachHeader() {
+    if (list.firstChild !== header) list.prepend(header);
+  }
+  const originalRenderUsers = renderUsers;
+  renderUsers = function () {
+    const result = originalRenderUsers.apply(this, arguments);
+    attachHeader();
+    return result;
+  };
+  attachHeader();
+
+  let saved = false;
+  try { saved = localStorage.getItem(KEY) === "1"; } catch (e) {}
+  apply(saved);
+})();

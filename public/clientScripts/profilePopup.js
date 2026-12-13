@@ -79,7 +79,7 @@ function renderProfilePopupContent(userData, ctx) {
   }
 
   if (userData.banner && userData.banner.trim() !== "") {
-    bannerEl.style.backgroundImage = `url('${sanitizeAvatar(userData.banner)}'), ${userData.profileGradient || 'linear-gradient(135deg, #181818, #ffffff)'}`;
+    bannerEl.style.backgroundImage = `${cssUrl(userData.banner)}, ${userData.profileGradient || 'linear-gradient(135deg, #181818, #ffffff)'}`;
     bannerEl.style.backgroundSize = "cover";
     bannerEl.style.backgroundPosition = "center";
   } else {
@@ -223,6 +223,7 @@ function renderProfilePopupContent(userData, ctx) {
     } else {
       iconBox.innerHTML = streamIconSvg;
     }
+
     streamDiv.appendChild(iconBox);
 
     const textWrap = document.createElement('div');
@@ -262,6 +263,8 @@ function renderProfilePopupContent(userData, ctx) {
         <circle cx="18" cy="16" r="3" fill="#e6e6e7"/>
       </svg>
     `;
+        console.log("art:", userData.musicArtUrl?.length, userData.musicArtUrl?.slice(0, 30));
+
 
     if (userData.musicArtUrl) {
       const artImg = document.createElement('img');
@@ -317,6 +320,30 @@ function renderProfilePopupContent(userData, ctx) {
 
   LevelText.innerHTML = '';
   LevelText.appendChild(infoDiv);
+  if (!isPreview) {
+    const actions = popup.querySelector('.popup-actions');
+    if (actions) actions.querySelectorAll('[data-popup-call]').forEach(el => el.remove());
+
+    const callBtn = (typeof createCallButton === 'function')
+      ? createCallButton(userData)
+      : null;
+    if (callBtn && actions) {
+      callBtn.removeAttribute('style');
+      callBtn.onmouseover = null;
+      callBtn.onmouseout = null;
+      callBtn.onmouseenter = null;
+      callBtn.onmouseleave = null;
+      callBtn.className = 'popup-btn';
+      callBtn.dataset.popupCall = '1';
+
+      actions.style.setProperty('display', 'flex', 'important');
+      actions.style.setProperty('flex-direction', 'row', 'important');
+      actions.style.setProperty('flex-wrap', 'nowrap', 'important');
+      actions.style.setProperty('gap', '8px', 'important');
+
+      actions.appendChild(callBtn);
+    }
+  }
 }
 
 
@@ -362,7 +389,7 @@ function applyProfilePopupTheme(userData) {
   popup.style.border = '';
 
   if (userData.banner && userData.banner.trim() !== "") {
-    bannerEl.style.backgroundImage = `url('${sanitizeAvatar(userData.banner)}'), ${userData.profileGradient || 'linear-gradient(135deg, #181818, #ffffff)'}`;
+    bannerEl.style.backgroundImage = `${cssUrl(userData.banner)}, ${userData.profileGradient || 'linear-gradient(135deg, #181818, #ffffff)'}`;
     bannerEl.style.backgroundSize = "cover";
     bannerEl.style.backgroundPosition = "center";
   } else {
@@ -467,4 +494,3 @@ window.updateProfilePopupFromList = function(users) {
   currentProfileUser = { ...currentProfileUser, ...updated };
   renderProfilePopupContent(currentProfileUser);
 };
-

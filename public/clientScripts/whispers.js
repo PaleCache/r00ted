@@ -1,4 +1,3 @@
-
 let whisperConversations = new Map();
 let activeWhisperKey = null;
 let whispersModalOpen = false;
@@ -76,20 +75,130 @@ function updateWhispersLauncherBadge() {
 }
 
 
+function injectWhisperStyles() {
+  if (document.getElementById('whisperStyles')) return;
+  const s = document.createElement('style');
+  s.id = 'whisperStyles';
+  s.textContent = `
+    @keyframes typingBounce {
+      0%, 60%, 100% { transform: translateY(0); opacity: 0.5; }
+      30% { transform: translateY(-4px); opacity: 1; }
+    }
+    @keyframes whisperMsgIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to   { opacity: 1; transform: none; }
+    }
+    @keyframes whisperBoxIn {
+      from { opacity: 0; transform: translate(-50%, -48%) scale(0.98); }
+      to   { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    }
+
+    #whispersBox, #whispersBox * { box-sizing: border-box; }
+    #whispersBox ::-webkit-scrollbar { width: 8px; height: 8px; }
+    #whispersBox ::-webkit-scrollbar-track { background: transparent; }
+    #whispersBox ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 8px; }
+    #whispersBox ::-webkit-scrollbar-thumb:hover { background: #FF0000; }
+    .w-convo {
+      display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 10px;
+      cursor: pointer; margin-bottom: 2px; position: relative;
+      transition: background 0.12s;
+    }
+    .w-convo:hover { background: #1c1c1f; }
+    .w-convo.active { background: #232326; }
+    .w-convo.active::before {
+      content: ''; position: absolute; left: 0; top: 20%; bottom: 20%;
+      width: 3px; border-radius: 3px; background: #FF0000;
+    }
+
+  
+    .w-msg { animation: whisperMsgIn 0.18s ease-out; min-width: 0; }
+    .w-bubble {
+      min-width: 0; max-width: 100%; overflow: hidden;
+      padding: 8px 12px; font-size: 13.5px; line-height: 1.45;
+      overflow-wrap: anywhere; word-break: break-word;
+      color: #f2f2f2;
+    }
+    .w-bubble.w-in  { background: #222225; border: 1px solid #2e3036; }
+    .w-bubble.w-media { background: transparent !important; border: none !important; padding: 2px 0; }
+    .w-bubble.w-embed { width: 100%; padding: 8px; }
+
+
+    .w-bubble * { max-width: 100% !important; }
+    .w-bubble div, .w-bubble a, .w-bubble span, .w-bubble blockquote, .w-bubble p { min-width: 0 !important; }
+    .w-bubble iframe { width: 100% !important; border: 0; border-radius: 10px; display: block; }
+    .w-bubble iframe[src*="youtube"], .w-bubble iframe[src*="youtu.be"],
+    .w-bubble iframe[src*="vimeo"], .w-bubble iframe[src*="twitch"],
+    .w-bubble iframe[src*="streamable"], .w-bubble iframe[src*="tiktok"] {
+      aspect-ratio: 16 / 9; height: auto !important;
+    }
+    .w-bubble video { width: 100% !important; height: auto !important; border-radius: 10px; display: block; }
+    .w-bubble img:not([class*="emote"]):not([class*="emoji"]) {
+      width: auto !important; height: auto !important; max-height: 320px;
+      border-radius: 10px; object-fit: contain;
+    }
+    .w-bubble pre, .w-bubble code { max-width: 100%; overflow-x: auto; white-space: pre-wrap; }
+    .w-bubble table { display: block; overflow-x: auto; }
+    .w-bubble.w-in a  { color: #7ab7ff; }
+    .w-bubble.w-out a { color: #fff; text-decoration: underline; }
+
+  
+    #whisperComposer {
+      display: none; align-items: flex-end; gap: 2px; padding: 4px 6px 4px 4px;
+      background: rgba(0, 0, 0, 0.9); border: 1px solid #2e3036;
+      border-radius: 16px; transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    #whisperComposer:focus-within {
+      border-color: #FF0000;
+    }
+    #whisperThreadInput:empty:before {
+      content: attr(data-placeholder); color: #72767d; pointer-events: none;
+    }
+    #whisperThreadInput .inline-emote {
+      width: 28px; height: 28px; object-fit: contain; vertical-align: middle; margin: 0 2px;
+    }
+    .w-tool-btn {
+      font-size: 18px; background: transparent; border: none; cursor: pointer;
+      padding: 0; width: 34px; height: 34px; border-radius: 10px; color: #b9bbbe;
+      display: flex; align-items: center; justify-content: center;
+      transition: color 0.15s, background 0.15s;
+    }
+    .w-tool-btn:hover { color: #FF0000; background: #222225; }
+    .w-send-btn {
+      width: 34px; height: 34px; border-radius: 50%; border: none; cursor: pointer; flex-shrink: 0;
+      background: #FF0000; color: #fff; font-size: 15px;
+      display: flex; align-items: center; justify-content: center;
+      transition: transform 0.1s, filter 0.15s;
+    }
+    .w-send-btn:hover { filter: brightness(1.15); transform: scale(1.06); }
+    .w-send-btn:active { transform: scale(0.95); }
+
+    .w-hdr-btn {
+      background: #1a1a1c; border: 1px solid #2e3036;
+      color: #c9cbd0; font-size: 12px; padding: 5px 10px; border-radius: 8px; cursor: pointer;
+      flex-shrink: 0; transition: background 0.15s, color 0.15s, border-color 0.15s;
+    }
+    .w-hdr-btn:hover { background: #2a2a2e; color: #fff; }
+    .w-hdr-btn.danger:hover { background: #FF0000; border-color: #FF0000; color: #fff; }
+  `;
+  document.head.appendChild(s);
+}
+
 function updateWhisperInputVisibility() {
+  const composer = document.getElementById('whisperComposer');
   const toolbar = document.getElementById('whisperToolbar');
   const inputRow = document.getElementById('whisperInputRow');
   const hasConvo = !!activeWhisperKey;
+  if (composer) composer.style.display = hasConvo ? 'flex' : 'none';
   if (toolbar) toolbar.style.display = hasConvo ? 'flex' : 'none';
   if (inputRow) inputRow.style.display = hasConvo ? 'flex' : 'none';
 }
-
 
 let whispersModal = null;
 let whispersBox = null;
 let whisperTypingTimeout;
 function buildWhispersModal() {
   if (whispersModal) return;
+  injectWhisperStyles();
 
   whispersModal = document.createElement('div');
   whispersModal.id = 'whispersModal';
@@ -101,220 +210,229 @@ function buildWhispersModal() {
     position: fixed;
     top: 50%; left: 50%;
     transform: translate(-50%, -50%);
-    width: min(760px, 92vw); height: min(540px, 82vh);
-    min-width: 460px; min-height: 340px;
-    background: rgba(0, 0, 0, 0.875); border-radius: 12px; overflow: hidden;
+    width: min(880px, 94vw); height: min(620px, 86vh);
+    min-width: min(480px, 94vw); min-height: 360px;
+    background: rgba(0, 0, 0, 0.9);
+    -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+    border-radius: 16px; overflow: hidden;
     display: flex; flex-direction: column;
-    border: 1px solid #3a3c42;
+    border: 1px solid rgba(255,255,255,0.09);
     pointer-events: auto;
+    animation: whisperBoxIn 0.18s ease-out;
   `;
   whispersBox.addEventListener('mousedown', () => {
     whispersBox.style.zIndex = String(20600 + Date.now() % 1000);
   });
 
+
   const header = document.createElement('div');
-header.style.cssText = `
-  display:flex; align-items:center; justify-content:space-between;
-  padding: 10px 14px;flex-shrink:0;
-  cursor: move; user-select: none; background: rgba(0, 0, 0, 0.875);
-`;
+  header.style.cssText = `
+    display:flex; align-items:center; justify-content:space-between;
+    padding: 12px 16px; flex-shrink:0; cursor: move; user-select: none;
+    background: linear-gradient(180deg, rgba(255,255,255,0.045), rgba(255,255,255,0));
+    border-bottom: 1px solid rgba(255,255,255,0.07);
+  `;
   const headerTitle = document.createElement('span');
   headerTitle.textContent = '💬 Whispers';
-  headerTitle.style.cssText = 'color:#fff; font-weight:700; font-size:14px;';
+  headerTitle.style.cssText = 'color:#fff; font-weight:800; font-size:14px; letter-spacing:0.3px;';
   const closeBtn = document.createElement('button');
   closeBtn.textContent = '✕';
-  closeBtn.style.cssText = 'background:none; border:none; color:#72767d; font-size:18px; cursor:pointer;';
+  closeBtn.title = 'Close';
+  closeBtn.style.cssText = `
+    background: transparent; border: none; color: #8a8e96; font-size: 14px; cursor: pointer;
+    width: 28px; height: 28px; border-radius: 50%; transition: background 0.15s, color 0.15s;
+  `;
+  closeBtn.onmouseover = () => { closeBtn.style.background = '#FF0000'; closeBtn.style.color = '#fff'; };
+  closeBtn.onmouseout = () => { closeBtn.style.background = 'transparent'; closeBtn.style.color = '#8a8e96'; };
   closeBtn.onclick = () => closeWhispersModal();
   header.appendChild(headerTitle);
   header.appendChild(closeBtn);
-
   const body = document.createElement('div');
-  body.style.cssText = 'flex:1; display:flex; min-height:0;';
+  body.style.cssText = 'flex:1; display:flex; min-height:0; min-width:0;';
+
   const listPane = document.createElement('div');
   listPane.id = 'whisperListPane';
-listPane.style.cssText = `
-  width: 230px; flex-shrink:0;
-  display:flex; flex-direction:column; background: rgba(0, 0, 0, 0.875);
-`;
+  listPane.style.cssText = `
+    width: clamp(170px, 30%, 250px); flex-shrink:0; min-height:0;
+    display:flex; flex-direction:column;
+    background: rgba(0, 0, 0, 0.9);
+    border-right: 1px solid rgba(255,255,255,0.07);
+  `;
+
+  const listTop = document.createElement('div');
+  listTop.style.cssText = 'padding:10px; display:flex; flex-direction:column; gap:8px; flex-shrink:0;';
+
+  const searchInput = document.createElement('input');
+  searchInput.id = 'whisperConvoSearch';
+  searchInput.type = 'text';
+  searchInput.placeholder = 'Search whispers...';
+  searchInput.autocomplete = 'off';
+  searchInput.style.cssText = `
+    width:100%; padding:8px 11px; background: #1a1a1c;
+    border:1px solid #2e3036; border-radius:10px; color:#fff;
+    font-size:12px; outline:none; transition: border-color 0.15s;
+  `;
+  searchInput.onfocus = () => searchInput.style.borderColor = '#FF0000';
+  searchInput.onblur = () => searchInput.style.borderColor = '#2e3036';
+  searchInput.oninput = () => renderWhisperConvoList();
 
   const newGroupBtn = document.createElement('button');
   newGroupBtn.textContent = '＋ New Group';
   newGroupBtn.style.cssText = `
-  margin: 8px; padding: 7px 10px; background: rgba(0, 0, 0, 0.6); border:1px solid #3a3c42;
-  border-radius:6px; color:#b9bbbe; font-size:12px; cursor:pointer; transition: background 0.15s, color 0.15s;
-`;
-newGroupBtn.onmouseover = () => { newGroupBtn.style.background = '#FF0000'; newGroupBtn.style.color = '#fff'; };
-newGroupBtn.onmouseout = () => { newGroupBtn.style.background = 'rgba(0, 0, 0, 0.6)'; newGroupBtn.style.color = '#b9bbbe'; };
+    width:100%; padding: 8px 10px; background: #1a1a1c; border:1px solid #3a3c42;
+    border-radius:10px; color:#e6e6e6; font-size:12px; font-weight:600; cursor:pointer;
+    transition: background 0.15s, color 0.15s;
+  `;
+  newGroupBtn.onmouseover = () => { newGroupBtn.style.background = '#FF0000'; newGroupBtn.style.color = '#fff'; };
+  newGroupBtn.onmouseout = () => { newGroupBtn.style.background = '#1a1a1c'; newGroupBtn.style.color = '#e6e6e6'; };
   newGroupBtn.onclick = () => openNewGroupModal();
-  listPane.appendChild(newGroupBtn);
+  listTop.appendChild(searchInput);
+  listTop.appendChild(newGroupBtn);
+  listPane.appendChild(listTop);
 
   const listScroll = document.createElement('div');
   listScroll.id = 'whisperConvoList';
-  listScroll.style.cssText = 'flex:1; overflow-y:auto; padding:0 6px 6px;';
+  listScroll.style.cssText = 'flex:1; overflow-y:auto; overflow-x:hidden; padding:0 8px 8px; min-height:0;';
   listPane.appendChild(listScroll);
   const threadPane = document.createElement('div');
   threadPane.id = 'whisperThreadPane';
-  threadPane.style.cssText = 'flex:1; display:flex; flex-direction:column; min-width:0;';
+  threadPane.style.cssText = 'flex:1; display:flex; flex-direction:column; min-width:0; min-height:0;';
 
   const threadHeader = document.createElement('div');
   threadHeader.id = 'whisperThreadHeader';
   threadHeader.style.cssText = `
-    padding:10px 14px;  flex-shrink:0;
-    display:flex; align-items:center; gap:8px; color:#b9bbbe; font-size:13px;border-bottom: 1px solid #3a3c42;
-    border-top: 1px solid #3a3c42;
+    padding:10px 16px; flex-shrink:0; min-height:56px;
+    display:flex; align-items:center; gap:10px; color:#b9bbbe; font-size:13px;
+    border-bottom: 1px solid rgba(255,255,255,0.07);
+    background: rgba(255,255,255,0.02);
   `;
   threadHeader.textContent = 'Select a conversation';
- const threadInputWrap = document.createElement('div');
-  threadInputWrap.style.cssText = 'padding:8px 10px; flex-shrink:0; display:flex; flex-direction:column; gap:6px;';
 
   const threadMessages = document.createElement('div');
   threadMessages.id = 'whisperThreadMessages';
-  threadMessages.style.cssText = 'flex:1; overflow-y:auto; padding:10px 14px; display:flex; flex-direction:column; gap:8px;';
-if (!document.getElementById("whisperTypingBounceStyle")) {
-  const style = document.createElement("style");
-  style.id = "whisperTypingBounceStyle";
-  style.textContent = `
-    @keyframes typingBounce {
-      0%, 60%, 100% { transform: translateY(0); opacity: 0.5; }
-      30% { transform: translateY(-4px); opacity: 1; }
-    }
-  `;
-  document.head.appendChild(style);
-}
+  threadMessages.dataset.pinned = '1';
+  threadMessages.style.cssText = 'flex:1; overflow-y:auto; overflow-x:hidden; padding:14px 18px; display:flex; flex-direction:column; min-height:0; min-width:0;';
+  threadMessages.addEventListener('scroll', () => {
+    const nearBottom = threadMessages.scrollHeight - threadMessages.scrollTop - threadMessages.clientHeight < 80;
+    threadMessages.dataset.pinned = nearBottom ? '1' : '0';
+  });
+  
+  threadMessages.addEventListener('load', () => {
+    if (threadMessages.dataset.pinned === '1') threadMessages.scrollTop = threadMessages.scrollHeight;
+  }, true);
+
  
+  const threadInputWrap = document.createElement('div');
+  threadInputWrap.style.cssText = 'padding:6px 14px 14px; flex-shrink:0;';
 
-const toolbar = document.createElement('div');
-toolbar.id = 'whisperToolbar';
-toolbar.style.cssText = 'display:none; gap:4px;';
+  const composer = document.createElement('div');
+  composer.id = 'whisperComposer';
 
-function toolbarBtn(icon, title) {
-  const btn = document.createElement('button');
-  btn.textContent = icon;
-  btn.title = title;
-  btn.type = 'button';
-  btn.className = 'input-icon-btn';
-  btn.style.cssText = `
-    font-size: 21px;
-    background: transparent;
-    border: none;
-    cursor: pointer;
-    padding: 0 8px;
-    color: #b9bbbe;
-    transition: color 0.15s;
+  const toolbar = document.createElement('div');
+  toolbar.id = 'whisperToolbar';
+  toolbar.style.cssText = 'display:none; gap:0; align-items:center; align-self:flex-end;';
+
+  function toolbarBtn(icon, title) {
+    const btn = document.createElement('button');
+    btn.textContent = icon;
+    btn.title = title;
+    btn.type = 'button';
+    btn.className = 'input-icon-btn w-tool-btn';
+    return btn;
+  }
+
+  const whisperEmojiBtn = toolbarBtn('☠', 'Emoji');
+  const whisperEmoteBtn = toolbarBtn('☹', 'Emotes');
+  const whisperGifBtn = toolbarBtn('〠', 'GIF');
+  toolbar.appendChild(whisperEmojiBtn);
+  toolbar.appendChild(whisperEmoteBtn);
+  toolbar.appendChild(whisperGifBtn);
+
+  const inputRow = document.createElement('div');
+  inputRow.id = 'whisperInputRow';
+  inputRow.style.cssText = 'display:none; gap:8px; flex:1; min-width:0; align-items:flex-end;';
+
+  const threadInput = document.createElement('div');
+  threadInput.id = 'whisperThreadInput';
+  threadInput.contentEditable = 'false';
+  threadInput.dataset.placeholder = 'Select a conversation.....';
+  threadInput.style.cssText = `
+    flex:1; min-width:0; padding:8px 6px; background:transparent; border:none;
+    color:#fff; font-size:13.5px; line-height:1.4; outline:none;
+    min-height:34px; max-height:120px; overflow-y:auto; cursor:text;
+    overflow-wrap:anywhere; word-break:break-word;
   `;
-  btn.onmouseover = () => btn.style.color = '#FF0000';
-  btn.onmouseout = () => btn.style.color = '#b9bbbe';
-  return btn;
-}
 
-const whisperEmojiBtn = toolbarBtn('☠', 'Emoji');
-const whisperEmoteBtn = toolbarBtn('☹', 'Emotes');
-const whisperGifBtn = toolbarBtn('〠', 'GIF');
+  threadInput.addEventListener('input', () => {
+    if (!socket.connected || !activeWhisperKey) return;
+    const convo = whisperConversations.get(activeWhisperKey);
+    if (!convo) return;
 
-toolbar.appendChild(whisperEmojiBtn);
-toolbar.appendChild(whisperEmoteBtn);
-toolbar.appendChild(whisperGifBtn);
+    socket.emit('whisperTyping', convo.isGroup
+      ? { groupId: convo.groupId, username: user.username, avatar: user.avatar, usernameColor: user.usernameColor }
+      : { to: convo.userId, username: user.username, avatar: user.avatar, usernameColor: user.usernameColor });
 
-const inputRow = document.createElement('div');
-inputRow.id = 'whisperInputRow';
-inputRow.style.cssText = 'display:none; gap:8px;';
+    clearTimeout(whisperTypingTimeout);
+    whisperTypingTimeout = setTimeout(() => {
+      socket.emit('whisperStopTyping', convo.isGroup
+        ? { groupId: convo.groupId }
+        : { to: convo.userId });
+    }, 3000);
+  });
 
-const threadInput = document.createElement('div');
-threadInput.id = 'whisperThreadInput';
-threadInput.contentEditable = 'false';
-threadInput.dataset.placeholder = 'Select a conversation.....';
-if (!document.getElementById('whisperInputStyle')) {
-  const s = document.createElement('style');
-  s.id = 'whisperInputStyle';
-  s.textContent = `
-    #whisperThreadInput:empty:before {
-      content: attr(data-placeholder);
-      color: #72767d;
-      pointer-events: none;
+  threadInput.addEventListener('keyup', () => {
+    const sel = window.getSelection();
+    if (sel.rangeCount && threadInput.contains(sel.anchorNode)) {
+      whisperSavedRange = sel.getRangeAt(0).cloneRange();
     }
-    #whisperThreadInput .inline-emote {
-      width: 28px; height: 28px;
-      object-fit: contain; vertical-align: middle; margin: 0 2px;
+  });
+
+  threadInput.addEventListener('mouseup', () => {
+    const sel = window.getSelection();
+    if (sel.rangeCount && threadInput.contains(sel.anchorNode)) {
+      whisperSavedRange = sel.getRangeAt(0).cloneRange();
     }
-  `;
-  document.head.appendChild(s);
-}
-threadInput.style.cssText = `
-  flex:1; box-sizing:border-box; padding:8px 10px; background:#1e1f22;
-  border:1px solid #3a3c42; border-radius:6px; color:#fff; font-size:13px; outline:none;
-  min-height:36px; max-height:120px; overflow-y:auto; cursor:text;
-`;
+  });
 
+  threadInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && getWhisperInputText() && activeWhisperKey) {
+      e.preventDefault();
+      sendWhisper(activeWhisperKey, getWhisperInputText());
+      clearWhisperInput();
+    }
+  });
 
-threadInput.addEventListener('input', () => {
-  if (!socket.connected || !activeWhisperKey) return;
-  const convo = whisperConversations.get(activeWhisperKey);
-  if (!convo) return;
-
-  socket.emit('whisperTyping', convo.isGroup
-  ? { groupId: convo.groupId, username: user.username, avatar: user.avatar, usernameColor: user.usernameColor }
-  : { to: convo.userId, username: user.username, avatar: user.avatar, usernameColor: user.usernameColor });
-
-  clearTimeout(whisperTypingTimeout);
-  whisperTypingTimeout = setTimeout(() => {
-    socket.emit('whisperStopTyping', convo.isGroup
-      ? { groupId: convo.groupId }
-      : { to: convo.userId });
-  }, 3000);
-});
-
-
-
-threadInput.addEventListener('keyup', () => {
-  const sel = window.getSelection();
-  if (sel.rangeCount && threadInput.contains(sel.anchorNode)) {
-    whisperSavedRange = sel.getRangeAt(0).cloneRange();
-  }
-});
-
-threadInput.addEventListener('mouseup', () => {
-  const sel = window.getSelection();
-  if (sel.rangeCount && threadInput.contains(sel.anchorNode)) {
-    whisperSavedRange = sel.getRangeAt(0).cloneRange();
-  }
-});
-
-threadInput.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && getWhisperInputText() && activeWhisperKey) {
-    e.preventDefault();
-    sendWhisper(activeWhisperKey, getWhisperInputText());
-    clearWhisperInput();
-  }
-});
-
-const sendBtn = document.createElement('button');
-sendBtn.textContent = 'Send';
-sendBtn.style.cssText = `
-  background:#FF0000; border:none; color:#fff; padding:8px 14px;
-  border-radius:6px; cursor:pointer; font-size:13px; font-weight:600; flex-shrink:0;
-`;
-sendBtn.onclick = () => {
-  if (getWhisperInputText() && activeWhisperKey) {
-    sendWhisper(activeWhisperKey, getWhisperInputText());
-    clearWhisperInput();
-  }
-};
+  const sendBtn = document.createElement('button');
+  sendBtn.type = 'button';
+  sendBtn.title = 'Send';
+  sendBtn.textContent = '➤';
+  sendBtn.className = 'w-send-btn';
+  sendBtn.style.marginBottom = '0';
+  sendBtn.onclick = () => {
+    if (getWhisperInputText() && activeWhisperKey) {
+      sendWhisper(activeWhisperKey, getWhisperInputText());
+      clearWhisperInput();
+    }
+  };
 
   inputRow.appendChild(threadInput);
   inputRow.appendChild(sendBtn);
-  threadInputWrap.appendChild(toolbar);
-  threadInputWrap.appendChild(inputRow);
-  threadPane.appendChild(threadHeader);
-  threadPane.appendChild(threadMessages);
-  threadPane.appendChild(threadInputWrap);
+  composer.appendChild(toolbar);
+  composer.appendChild(inputRow);
+  threadInputWrap.appendChild(composer);
+
   const whisperTypingIndicator = document.createElement('div');
   whisperTypingIndicator.id = 'whisperTypingIndicator';
   whisperTypingIndicator.style.cssText = `
-    padding: 4px 14px; min-height: 20px; display:flex; align-items:center; gap:6px;
+    padding: 4px 18px; min-height: 22px; display:flex; align-items:center; gap:6px;
     flex-shrink:0; opacity:0; transform: translateY(4px);
     transition: opacity 0.2s ease, transform 0.2s ease;
   `;
-  threadPane.insertBefore(whisperTypingIndicator, threadInputWrap);
+
+  threadPane.appendChild(threadHeader);
+  threadPane.appendChild(threadMessages);
+  threadPane.appendChild(whisperTypingIndicator);
+  threadPane.appendChild(threadInputWrap);
 
   body.appendChild(listPane);
   body.appendChild(threadPane);
@@ -323,8 +441,8 @@ sendBtn.onclick = () => {
   resizeHandle.style.cssText = `
     position: absolute; bottom: 0; right: 0;
     width: 18px; height: 18px; cursor: nwse-resize;
-    background: linear-gradient(135deg, transparent 50%, #4a4d54 50%);
-    border-bottom-right-radius: 12px;
+    background: linear-gradient(135deg, transparent 50%, rgba(255,255,255,0.18) 50%);
+    border-bottom-right-radius: 16px;
     z-index: 5;
   `;
 
@@ -806,8 +924,8 @@ function openNewGroupModal() {
 
   createBtn.onclick = () => {
     const name = nameInput.value.trim();
-    if (selected.size < 2) {
-      errEl.textContent = 'Pick at least 2 other members.';
+    if (selected.size < 1) {
+      errEl.textContent = 'Pick at least 1 other member.';
       return;
     }
     socket.emit('whisperGroupCreate', { name, memberIds: [...selected] });
@@ -848,86 +966,129 @@ window.flushPendingWhisperHistory = function () {
 
 
 
+function whisperMs(t) {
+  const n = Number(t) || 0;
+  return n && n < 1e12 ? n * 1000 : n; 
+}
+
+function whisperShortTime(t) {
+  const ms = whisperMs(t);
+  if (!ms) return '';
+  const d = new Date(ms);
+  const now = new Date();
+  if (d.toDateString() === now.toDateString()) {
+    return typeof formatTime === 'function' ? formatTime(t) : d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  }
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+function whisperDayLabel(t) {
+  const d = new Date(whisperMs(t));
+  const now = new Date();
+  const startOf = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((startOf(now) - startOf(d)) / 86400000);
+  if (diff === 0) return 'Today';
+  if (diff === 1) return 'Yesterday';
+  const opts = { weekday: 'long', month: 'short', day: 'numeric' };
+  if (d.getFullYear() !== now.getFullYear()) opts.year = 'numeric';
+  return d.toLocaleDateString(undefined, opts);
+}
+
 function renderWhisperConvoList() {
   const list = document.getElementById('whisperConvoList');
   if (!list) return;
   list.innerHTML = '';
 
-  const convos = [...whisperConversations.values()].sort((a, b) => {
-    const aLast = a.messages[a.messages.length - 1]?.time || 0;
-    const bLast = b.messages[b.messages.length - 1]?.time || 0;
-    return bLast - aLast;
-  });
+  const query = (document.getElementById('whisperConvoSearch')?.value || '').trim().toLowerCase();
+
+  const convos = [...whisperConversations.values()]
+    .filter(c => !query || (c.name || '').toLowerCase().includes(query))
+    .sort((a, b) => {
+      const aLast = a.messages[a.messages.length - 1]?.time || 0;
+      const bLast = b.messages[b.messages.length - 1]?.time || 0;
+      return bLast - aLast;
+    });
 
   if (convos.length === 0) {
     const empty = document.createElement('div');
-    empty.style.cssText = 'color:#72767d; font-size:12px; padding:12px 8px; text-align:center;';
-    empty.textContent = 'No whispers yet.';
+    empty.style.cssText = 'color:#72767d; font-size:12px; padding:24px 8px; text-align:center; line-height:1.5;';
+    empty.textContent = query ? 'No matches.' : 'No whispers yet.\nClick a user\u2019s profile to start one.';
+    empty.style.whiteSpace = 'pre-line';
     list.appendChild(empty);
     return;
   }
 
   convos.forEach(convo => {
+    const isActive = convo.key === activeWhisperKey;
     const row = document.createElement('div');
-    row.style.cssText = `
-      display:flex; align-items:center; gap:8px; padding:8px; border-radius:8px;
-      cursor:pointer; margin-bottom:2px; transition:background 0.12s;
-      background: ${convo.key === activeWhisperKey ? 'rgb(24, 24, 24)' : 'transparent'};
-      border-left: 3px solid ${convo.key === activeWhisperKey ? '#FF0000' : 'transparent'};
-    `;
-    row.onmouseover = () => { if (convo.key !== activeWhisperKey) row.style.background = 'rgba(255,255,255,0.05)'; };
-    row.onmouseout = () => { if (convo.key !== activeWhisperKey) row.style.background = 'transparent'; };
+    row.className = 'w-convo' + (isActive ? ' active' : '');
     row.onclick = () => setActiveWhisperConvo(convo.key);
 
     let avatarEl;
     if (convo.isGroup) {
       avatarEl = document.createElement('div');
       avatarEl.style.cssText = `
-        width:32px; height:32px; border-radius:50%; flex-shrink:0;
-        background:#2b2d31; display:flex; align-items:center; justify-content:center;
-        font-size:15px; color:#b9bbbe;
+        width:38px; height:38px; border-radius:50%; flex-shrink:0;
+        background: linear-gradient(135deg, #3a3c44, #202228);
+        display:flex; align-items:center; justify-content:center;
+        font-size:17px; color:#b9bbbe;
       `;
       avatarEl.textContent = '👥';
     } else {
       avatarEl = document.createElement('img');
       avatarEl.src = sanitizeAvatar(convo.avatar);
-      avatarEl.style.cssText = 'width:32px; height:32px; border-radius:50%; flex-shrink:0;';
+      avatarEl.style.cssText = 'width:38px; height:38px; border-radius:50%; flex-shrink:0; object-fit:cover;';
     }
 
     const textCol = document.createElement('div');
-    textCol.style.cssText = 'flex:1; min-width:0; display:flex; flex-direction:column; gap:1px;';
+    textCol.style.cssText = 'flex:1; min-width:0; display:flex; flex-direction:column; gap:2px;';
 
-const nameWrap = document.createElement('div');
-nameWrap.style.cssText = 'white-space:nowrap; overflow:hidden; text-overflow:ellipsis;';
+    const topLine = document.createElement('div');
+    topLine.style.cssText = 'display:flex; align-items:baseline; gap:6px; min-width:0;';
 
-const nameSpan = document.createElement('span');
-if (!convo.isGroup) nameSpan.className = `username-wrapper ${convo.usernameColor || 'username-cyan'}`;
-nameSpan.style.cssText = 'font-size:13px; font-weight:700;';
-nameSpan.textContent = convo.name;
+    const nameWrap = document.createElement('div');
+    nameWrap.style.cssText = 'flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;';
+    const nameSpan = document.createElement('span');
+    if (!convo.isGroup) nameSpan.className = `username-wrapper ${convo.usernameColor || 'username-cyan'}`;
+    else nameSpan.style.color = '#fff';
+    nameSpan.style.cssText += 'font-size:13px; font-weight:700;';
+    nameSpan.textContent = convo.name;
+    nameWrap.appendChild(nameSpan);
+    topLine.appendChild(nameWrap);
 
-nameWrap.appendChild(nameSpan);
-textCol.appendChild(nameWrap);
     const lastMsg = convo.messages[convo.messages.length - 1];
+    if (lastMsg) {
+      const t = document.createElement('span');
+      t.style.cssText = 'font-size:10px; color:#72767d; flex-shrink:0;';
+      t.textContent = whisperShortTime(lastMsg.time);
+      topLine.appendChild(t);
+    }
+
     const preview = document.createElement('span');
-    preview.style.cssText = 'font-size:11px; color:#72767d; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;';
+    preview.style.cssText = `font-size:11.5px; color:${convo.unread > 0 ? '#d7d9dd' : '#72767d'}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;`;
     const prefix = lastMsg ? (lastMsg.outgoing ? 'You: ' : (convo.isGroup ? `${lastMsg.fromUsername}: ` : '')) : '';
 
     if (!lastMsg) {
       preview.textContent = 'No messages yet';
     } else if (lastMsg.encrypted && lastMsg.encPayload) {
       preview.textContent = prefix + '🔒 Encrypted message';
+    } else if (/^https?:\/\/\S+$/i.test((lastMsg.text || '').trim())) {
+      const u = lastMsg.text.trim().toLowerCase();
+      const isImg = /\.(gif|png|jpe?g|webp)(\?|$)/.test(u) || u.includes('giphy.com') || u.includes('tenor.com');
+      preview.textContent = prefix + (isImg ? '🖼 Image / GIF' : '🔗 Link');
     } else {
       preview.textContent = prefix + (lastMsg.text || '');
     }
 
-   
+    textCol.appendChild(topLine);
+    textCol.appendChild(preview);
 
     row.appendChild(avatarEl);
     row.appendChild(textCol);
 
     if (convo.unread > 0) {
       const badge = document.createElement('span');
-      badge.style.cssText = `background:#FF0000; color:#fff; font-size:10px; font-weight:800; border-radius:10px; padding:2px 6px; flex-shrink:0;`;
+      badge.style.cssText = `background:#FF0000; color:#fff; font-size:10px; font-weight:800; border-radius:10px; padding:2px 6px; flex-shrink:0; min-width:18px; text-align:center;`;
       badge.textContent = convo.unread > 99 ? '99+' : String(convo.unread);
       row.appendChild(badge);
     }
@@ -1189,6 +1350,25 @@ function deleteWhisperConvo(key) {
 }
 
 
+function whisperHeaderBtn(label, title, danger, onclick) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = label;
+  b.title = title;
+  b.className = 'w-hdr-btn' + (danger ? ' danger' : '');
+  b.onclick = onclick;
+  return b;
+}
+
+
+function whisperFitEmbeds(bubble, col) {
+  const hasEmbed = !!bubble.querySelector(
+    'iframe, video, [class*="embed"], [class*="preview"], [class*="player"], [class*="card"]'
+  );
+  bubble.classList.toggle('w-embed', hasEmbed);
+  col.style.width = hasEmbed ? 'min(440px, 78%)' : '';
+}
+
 function renderWhisperThread(key) {
   const convo = whisperConversations.get(key);
   const header = document.getElementById('whisperThreadHeader');
@@ -1196,207 +1376,256 @@ function renderWhisperThread(key) {
   const input = document.getElementById('whisperThreadInput');
   if (!header || !messagesWrap || !input) return;
 
-if (!convo) {
+  const BASE_WRAP_CSS = 'flex:1; overflow-y:auto; overflow-x:hidden; padding:14px 18px; display:flex; flex-direction:column; min-height:0; min-width:0;';
+
+  if (!convo) {
     header.textContent = 'Select a conversation';
     messagesWrap.innerHTML = '';
     messagesWrap.style.cssText = `
-      flex:1; overflow-y:auto; padding:10px 14px;
+      flex:1; overflow-y:auto; padding:10px 14px; min-height:0;
       display:flex; flex-direction:column;
-      align-items:center; justify-content:center; gap:10px;
+      align-items:center; justify-content:center; gap:8px;
     `;
 
     const bigEmoji = document.createElement('div');
     bigEmoji.textContent = '💬';
-    bigEmoji.style.cssText = 'font-size:72px; opacity:0.5; line-height:1;';
+    bigEmoji.style.cssText = 'font-size:64px; opacity:0.35; line-height:1;';
+
+    const title = document.createElement('div');
+    title.textContent = 'Your whispers';
+    title.style.cssText = 'color:#d7d9dd; font-size:15px; font-weight:700;';
 
     const label = document.createElement('div');
-    label.textContent = 'Select a conversation to start whispering';
-    label.style.cssText = 'color:#72767d; font-size:13px;';
+    label.textContent = 'Pick a conversation on the left, or start a new group.';
+    label.style.cssText = 'color:#72767d; font-size:12.5px; text-align:center; max-width:260px; line-height:1.5;';
 
     messagesWrap.appendChild(bigEmoji);
+    messagesWrap.appendChild(title);
     messagesWrap.appendChild(label);
 
     input.contentEditable = 'false';
     return;
-}
+  }
 
-
-messagesWrap.style.cssText = 'flex:1; overflow-y:auto; padding:10px 14px; display:flex; flex-direction:column; gap:8px;';
-
+  messagesWrap.style.cssText = BASE_WRAP_CSS;
   header.innerHTML = '';
   if (convo.isGroup) {
-    const icon = document.createElement('span');
+    const icon = document.createElement('div');
     icon.textContent = '👥';
-    icon.style.fontSize = '16px';
-
-    const nameSpan = document.createElement('span');
-    nameSpan.style.cssText = 'font-weight:700; font-size:13px; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;';
-    nameSpan.textContent = `${convo.name} · ${(convo.members || []).length} members`;
-
-    const addBtn = document.createElement('button');
-    addBtn.textContent = '➕';
-    addBtn.title = 'Add members';
-    addBtn.style.cssText = `
-      background:none; border:none; color:#b9bbbe; font-size:14px; cursor:pointer;
-      padding:4px 6px; border-radius:6px; transition:background 0.15s, color 0.15s; flex-shrink:0;
+    icon.style.cssText = `
+      width:34px; height:34px; border-radius:50%; flex-shrink:0; font-size:16px;
+      background: linear-gradient(135deg, #3a3c44, #202228);
+      display:flex; align-items:center; justify-content:center;
     `;
-    addBtn.onmouseover = () => { addBtn.style.background = 'rgba(255,255,255,0.08)'; addBtn.style.color = '#fff'; };
-    addBtn.onmouseout = () => { addBtn.style.background = 'transparent'; addBtn.style.color = '#b9bbbe'; };
-    addBtn.onclick = () => openAddMembersModal(convo.groupId);
 
-    const leaveBtn = document.createElement('button');
-    leaveBtn.textContent = '❌';
-    leaveBtn.title = 'Leave group';
-    leaveBtn.style.cssText = `
-      background:none; border:none; color:#b9bbbe; font-size:14px; cursor:pointer;
-      padding:4px 6px; border-radius:6px; transition:background 0.15s, color 0.15s; flex-shrink:0;
-    `;
-    leaveBtn.onmouseover = () => { leaveBtn.style.background = 'rgba(255,0,0,0.15)'; leaveBtn.style.color = '#ff5555'; };
-    leaveBtn.onmouseout = () => { leaveBtn.style.background = 'transparent'; leaveBtn.style.color = '#b9bbbe'; };
-    leaveBtn.onclick = () => leaveWhisperGroup(convo.groupId);
+    const info = document.createElement('div');
+    info.style.cssText = 'flex:1; min-width:0; display:flex; flex-direction:column; gap:1px;';
+    const nameSpan = document.createElement('div');
+    nameSpan.style.cssText = 'font-weight:700; font-size:14px; color:#fff; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;';
+    nameSpan.textContent = convo.name;
+    const sub = document.createElement('div');
+    const count = (convo.members || []).length;
+    sub.textContent = `${count} member${count === 1 ? '' : 's'}`;
+    sub.style.cssText = 'font-size:11px; color:#72767d;';
+    info.appendChild(nameSpan);
+    info.appendChild(sub);
 
     header.appendChild(icon);
-    header.appendChild(nameSpan);
-    header.appendChild(addBtn);
-    header.appendChild(leaveBtn);
+    header.appendChild(info);
+    header.appendChild(whisperHeaderBtn('＋ Add', 'Add members', false, () => openAddMembersModal(convo.groupId)));
+    header.appendChild(whisperHeaderBtn('Leave', 'Leave group', true, () => leaveWhisperGroup(convo.groupId)));
   } else {
     const img = document.createElement('img');
     img.src = sanitizeAvatar(convo.avatar);
-    img.style.cssText = 'width:22px; height:22px; border-radius:50%; flex-shrink:0;';
-    const nameWrap = document.createElement('div');
-    nameWrap.style.cssText = 'flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;';
+    img.style.cssText = 'width:34px; height:34px; border-radius:50%; flex-shrink:0; object-fit:cover;';
 
+    const info = document.createElement('div');
+    info.style.cssText = 'flex:1; min-width:0; display:flex; flex-direction:column; gap:1px;';
+    const nameWrap = document.createElement('div');
+    nameWrap.style.cssText = 'overflow:hidden; text-overflow:ellipsis; white-space:nowrap;';
     const nameSpan = document.createElement('span');
     nameSpan.className = `username-wrapper ${convo.usernameColor || 'username-cyan'}`;
-    nameSpan.style.cssText = 'font-weight:700; font-size:13px;';
+    nameSpan.style.cssText = 'font-weight:700; font-size:14px;';
     nameSpan.textContent = convo.name;
-
     nameWrap.appendChild(nameSpan);
-    const deleteBtn = document.createElement('button');
-    deleteBtn.textContent = '❌';
-    deleteBtn.title = 'Remove conversation';
-    deleteBtn.style.cssText = `
-      background:none; border:none; color:#b9bbbe; font-size:14px; cursor:pointer;
-      padding:4px 6px; border-radius:6px; transition:background 0.15s, color 0.15s; flex-shrink:0;
-    `;
-    deleteBtn.onmouseover = () => { deleteBtn.style.background = 'rgba(255,0,0,0.15)'; deleteBtn.style.color = '#ff5555'; };
-    deleteBtn.onmouseout = () => { deleteBtn.style.background = 'transparent'; deleteBtn.style.color = '#b9bbbe'; };
-    deleteBtn.onclick = () => deleteWhisperConvo(convo.key);
+    const sub = document.createElement('div');
+    sub.textContent = 'Direct whisper';
+    sub.style.cssText = 'font-size:11px; color:#72767d;';
+    info.appendChild(nameWrap);
+    info.appendChild(sub);
 
     header.appendChild(img);
-    header.appendChild(nameWrap); 
-    header.appendChild(deleteBtn);
-}
-
- messagesWrap.innerHTML = '';
-convo.messages.forEach(m => {
-  const row = document.createElement('div');
-  row.style.cssText = `display:flex; flex-direction:${m.outgoing ? 'row-reverse' : 'row'}; align-items:flex-start; gap:10px;`;
-
-  const avatarSrc = m.outgoing
-    ? user.avatar
-    : (convo.isGroup ? (m.fromAvatar || '/avatars/default1.png') : convo.avatar);
-
-  let avatarColorClass;
-  if (m.outgoing) {
-    avatarColorClass = user.usernameColor || 'username-cyan';
-  } else if (convo.isGroup) {
-    avatarColorClass = m.fromUsernameColor || 'username-cyan';
-  } else {
-    avatarColorClass = convo.usernameColor || 'username-cyan';
+    header.appendChild(info);
+    header.appendChild(whisperHeaderBtn('Remove', 'Remove conversation', true, () => deleteWhisperConvo(convo.key)));
   }
 
-  const avatarImg = document.createElement('img');
-  avatarImg.src = sanitizeAvatar(avatarSrc);
-  avatarImg.style.cssText = 'width:34px; height:34px; border-radius:50%; flex-shrink:0; object-fit:cover;';
-  applyAvatarBorder(avatarImg, avatarColorClass, 3);
-  row.appendChild(avatarImg);
+  
+  messagesWrap.innerHTML = '';
+  messagesWrap.dataset.pinned = '1';
+  const stick = () => {
+    if (messagesWrap.dataset.pinned === '1') messagesWrap.scrollTop = messagesWrap.scrollHeight;
+  };
 
-  const contentCol = document.createElement('div');
-  contentCol.style.cssText = `display:flex; flex-direction:column; max-width:75%; align-items:${m.outgoing ? 'flex-end' : 'flex-start'};`;
+  let prevSender = null;
+  let prevMs = 0;
+  let prevDay = '';
 
-  const headerLine = document.createElement('div');
-  headerLine.style.cssText = `display:flex; flex-direction:${m.outgoing ? 'row-reverse' : 'row'}; align-items:baseline; gap:6px; margin-bottom:3px;`;
-
-const nameLabel = document.createElement('span');
-nameLabel.style.cssText = 'font-size:13px; font-weight:700;';
-
-let labelText, labelColorClass;
-if (m.outgoing) {
-  labelText = user.username;
-  labelColorClass = user.usernameColor || 'username-cyan';
-} else if (convo.isGroup) {
-  labelText = m.fromUsername;
-  labelColorClass = m.fromUsernameColor || 'username-cyan';
-} else {
-  labelText = convo.name;
-  labelColorClass = convo.usernameColor || 'username-cyan';
-}
-
-nameLabel.className = `username-wrapper ${labelColorClass}`;
-nameLabel.textContent = labelText;
-
-  const timeSpan = document.createElement('span');
-  timeSpan.style.cssText = 'font-size:10px; color:#72767d;';
-  timeSpan.textContent = formatTime(m.time);
-
-  headerLine.appendChild(nameLabel);
-  headerLine.appendChild(timeSpan);
-  contentCol.appendChild(headerLine);
-  const bubble = document.createElement('div');
-  bubble.style.cssText = `
-    padding:7px 10px; border-radius:10px; font-size:13px; line-height:1.4;
-    background: rgba(0, 0, 0, 0.6);
-    color: #fff; word-break: break-word; max-width:100%;
-  `;
-
-  if (m.encrypted && m.encPayload) {
-    bubble.textContent = activeEncryptionPassword ? "🔓 Decrypting..." : "🔒 Encrypted (enter this messages password in settings)";
-    decryptText(m.encPayload).then(plain => {
-      bubble.innerHTML = '';
-      if (plain !== null) {
-        bubble.appendChild(parseContent(plain));
-      } else {
-        bubble.textContent = "🔒 Wrong password for this message";
-      }
-    });
-  } else {
-    const looksLikeUrl = /^https?:\/\/\S+$/i.test((m.text || '').trim());
-
-        if (looksLikeUrl) {
-      const src = m.text.trim();
-      const isGif = src.toLowerCase().includes('.gif') || src.includes('media.giphy.com') || src.includes('media.tenor.com');
-      const img = document.createElement('img');
-      img.src = src;
-      img.loading = 'lazy';
-      img.style.cssText = isGif
-        ? 'max-width:220px; max-height:220px; border-radius:8px; display:block; cursor:pointer;'
-        : 'max-width:80px; max-height:80px; border-radius:8px; display:block; cursor:pointer;';
-      img.onclick = () => openImageModal(src);
-
-      img.onerror = () => {
-        img.remove();
-        bubble.style.padding = '7px 10px';
-        bubble.style.background = 'rgba(0, 0, 0, 0.6)';
-        bubble.appendChild(parseContent(m.text || ''));
-      };
-
-      bubble.style.padding = '4px';
-      bubble.style.background = 'transparent';
-      bubble.appendChild(img);
-    } else {
-      bubble.appendChild(parseContent(m.text || ''));
+  convo.messages.forEach(m => {
+    const ms = whisperMs(m.time);
+    const dayKey = new Date(ms).toDateString();
+    if (dayKey !== prevDay) {
+      prevDay = dayKey;
+      prevSender = null;
+      const divider = document.createElement('div');
+      divider.style.cssText = 'display:flex; align-items:center; gap:10px; margin:14px 0 4px; color:#72767d; font-size:11px; font-weight:600; flex-shrink:0;';
+      const l1 = document.createElement('div'); l1.style.cssText = 'flex:1; height:1px; background:rgba(255,255,255,0.07);';
+      const l2 = l1.cloneNode();
+      const txt = document.createElement('span'); txt.textContent = whisperDayLabel(m.time);
+      divider.appendChild(l1); divider.appendChild(txt); divider.appendChild(l2);
+      messagesWrap.appendChild(divider);
     }
-  }
 
-  contentCol.appendChild(bubble);
-  row.appendChild(contentCol);
-  messagesWrap.appendChild(row);
-});
-messagesWrap.scrollTop = messagesWrap.scrollHeight;
+    const senderKey = m.outgoing ? '__me' : String(m.from ?? '__them');
+    const grouped = senderKey === prevSender && (ms - prevMs) < 5 * 60 * 1000;
+    prevSender = senderKey;
+    prevMs = ms;
 
-input.contentEditable = 'true';
-input.dataset.placeholder = convo.isGroup ? `Message ${convo.name}...` : `Whisper to ${convo.name}...`;
+    const row = document.createElement('div');
+    row.className = 'w-msg';
+    row.style.cssText = `
+      display:flex; flex-direction:${m.outgoing ? 'row-reverse' : 'row'};
+      align-items:flex-start; gap:10px; margin-top:${grouped ? '2px' : '10px'}; flex-shrink:0;
+    `;
+
+    const avatarSrc = m.outgoing
+      ? user.avatar
+      : (convo.isGroup ? (m.fromAvatar || '/avatars/default1.png') : convo.avatar);
+
+    let avatarColorClass;
+    if (m.outgoing) avatarColorClass = user.usernameColor || 'username-cyan';
+    else if (convo.isGroup) avatarColorClass = m.fromUsernameColor || 'username-cyan';
+    else avatarColorClass = convo.usernameColor || 'username-cyan';
+
+    if (grouped) {
+      const spacer = document.createElement('div');
+      spacer.style.cssText = 'width:34px; flex-shrink:0;';
+      row.appendChild(spacer);
+    } else {
+      const avatarImg = document.createElement('img');
+      avatarImg.src = sanitizeAvatar(avatarSrc);
+      avatarImg.style.cssText = 'width:34px; height:34px; border-radius:50%; flex-shrink:0; object-fit:cover;';
+      applyAvatarBorder(avatarImg, avatarColorClass, 3);
+      row.appendChild(avatarImg);
+    }
+
+    const contentCol = document.createElement('div');
+    contentCol.style.cssText = `display:flex; flex-direction:column; min-width:0; max-width:min(78%, 520px); align-items:${m.outgoing ? 'flex-end' : 'flex-start'};`;
+
+    if (!grouped) {
+      const headerLine = document.createElement('div');
+      headerLine.style.cssText = `display:flex; flex-direction:${m.outgoing ? 'row-reverse' : 'row'}; align-items:baseline; gap:8px; margin-bottom:3px;`;
+
+      const nameLabel = document.createElement('span');
+      nameLabel.style.cssText = 'font-size:13px; font-weight:700;';
+
+      let labelText, labelColorClass;
+      if (m.outgoing) {
+        labelText = user.username;
+        labelColorClass = user.usernameColor || 'username-cyan';
+      } else if (convo.isGroup) {
+        labelText = m.fromUsername;
+        labelColorClass = m.fromUsernameColor || 'username-cyan';
+      } else {
+        labelText = convo.name;
+        labelColorClass = convo.usernameColor || 'username-cyan';
+      }
+      nameLabel.className = `username-wrapper ${labelColorClass}`;
+      nameLabel.textContent = labelText;
+
+      const timeSpan = document.createElement('span');
+      timeSpan.style.cssText = 'font-size:10px; color:#72767d;';
+      timeSpan.textContent = formatTime(m.time);
+
+      headerLine.appendChild(nameLabel);
+      headerLine.appendChild(timeSpan);
+      contentCol.appendChild(headerLine);
+    }
+
+    const bubble = document.createElement('div');
+    bubble.className = 'w-bubble ' + (m.outgoing ? 'w-out' : 'w-in');
+    bubble.style.borderRadius = grouped
+      ? '16px'
+      : (m.outgoing ? '16px 4px 16px 16px' : '4px 16px 16px 16px');
+    if (ms) bubble.title = new Date(ms).toLocaleString();
+
+    if (m.encrypted && m.encPayload) {
+      bubble.textContent = activeEncryptionPassword ? "🔓 Decrypting..." : "🔒 Encrypted (enter this messages password in settings)";
+      decryptText(m.encPayload).then(plain => {
+        bubble.innerHTML = '';
+        if (plain !== null) {
+          bubble.appendChild(parseContent(plain));
+          whisperFitEmbeds(bubble, contentCol);
+          stick();
+        } else {
+          bubble.textContent = "🔒 Wrong password for this message";
+        }
+      });
+    } else {
+      const looksLikeUrl = /^https?:\/\/\S+$/i.test((m.text || '').trim());
+
+      if (looksLikeUrl) {
+        const src = m.text.trim();
+        const img = document.createElement('img');
+        img.className = 'w-media-img';
+        img.decoding = 'async';
+        img.referrerPolicy = 'no-referrer';
+        img.alt = '';
+        img.style.cssText = 'display:block; cursor:pointer; border-radius:12px; background:#1a1a1c; object-fit:contain;';
+        img.style.setProperty('width', '200px', 'important');
+        img.style.setProperty('height', '120px', 'important');
+        img.onload = () => {
+          const nw = img.naturalWidth || 200, nh = img.naturalHeight || 120;
+          const scale = Math.min(1, 300 / nw, 300 / nh);
+          img.style.setProperty('width', Math.max(40, Math.round(nw * scale)) + 'px', 'important');
+          img.style.setProperty('height', 'auto', 'important');
+          img.style.background = 'transparent';
+          stick();
+        };
+        img.onclick = () => openImageModal(src);
+
+        
+        img.onerror = () => {
+          console.warn('Whisper image failed to load:', src);
+          img.remove();
+          bubble.classList.remove('w-media');
+          bubble.appendChild(parseContent(m.text || ''));
+          whisperFitEmbeds(bubble, contentCol);
+          stick();
+        };
+        img.src = src;
+
+        bubble.classList.add('w-media');
+        bubble.appendChild(img);
+      } else {
+        bubble.appendChild(parseContent(m.text || ''));
+        whisperFitEmbeds(bubble, contentCol);
+      }
+    }
+
+    
+    const mo = new MutationObserver(() => { whisperFitEmbeds(bubble, contentCol); stick(); });
+    mo.observe(bubble, { childList: true, subtree: true });
+    setTimeout(() => mo.disconnect(), 15000);
+
+    contentCol.appendChild(bubble);
+    row.appendChild(contentCol);
+    messagesWrap.appendChild(row);
+  });
+
+  messagesWrap.scrollTop = messagesWrap.scrollHeight;
+
+  input.contentEditable = 'true';
+  input.dataset.placeholder = convo.isGroup ? `Message ${convo.name}...` : `Whisper to ${convo.name}...`;
 }
 
 function showWhisperNotificationBanner(data, key, convo) {
@@ -2006,43 +2235,78 @@ function wireWhisperEmotePicker(btn) {
 }
 
 
+
+function whisperGifList(data) {
+  if (Array.isArray(data)) return data;
+  const list = data?.data || data?.results || data?.gifs || data?.items;
+  return Array.isArray(list) ? list : [];
+}
+
+function whisperGifUrls(g) {
+  if (!g) return { preview: null, full: null };
+  const im = g.images || {};
+  const mf = g.media_formats || {};
+  const m0 = Array.isArray(g.media) ? (g.media[0] || {}) : {};
+  const preview =
+    im.fixed_height_small?.url || im.fixed_width_small?.url || im.fixed_height?.url ||
+    im.preview_gif?.url || im.downsized_small?.url || im.downsized?.url || im.original?.url ||
+    mf.tinygif?.url || mf.nanogif?.url || mf.gif?.url ||
+    m0.tinygif?.url || m0.nanogif?.url || m0.gif?.url ||
+    g.preview || g.preview_url || g.thumbnail || g.url || null;
+  const full =
+    im.original?.url || im.downsized?.url ||
+    mf.gif?.url || mf.mediumgif?.url || m0.gif?.url ||
+    g.full || g.original || g.url || preview;
+  return { preview, full };
+}
+
+
+function whisperAuthHeaders() {
+  let token = null;
+  try { token = localStorage.getItem('chatToken'); } catch {}
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+async function whisperFetchGifs(url) {
+  const res = await fetch(url, { headers: whisperAuthHeaders() });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  const list = whisperGifList(data);
+  if (!list.length) console.warn('Whisper GIFs: empty or unrecognised response from', url, data);
+  return list;
+}
+
+let whisperCategoryThumbsLoading = false;
 async function loadWhisperCategoryThumbnails(categoryRow) {
-  if (whisperCategoryThumbsLoaded) return;
+  if (whisperCategoryThumbsLoaded || whisperCategoryThumbsLoading) return;
+  whisperCategoryThumbsLoading = true;
   const cats = typeof GIF_CATEGORIES !== 'undefined' ? GIF_CATEGORIES : [];
   const allCats = [{ label: "Trending", query: "trending" }, ...cats];
 
-  allCats.forEach(async (cat) => {
+  await Promise.all(allCats.map(async (cat) => {
     try {
       const cacheKey = cat.query === "trending" ? "__trending__" : cat.query;
       let results = typeof gifCache !== 'undefined' ? gifCache.get(cacheKey) : null;
-
-      if (!results) {
+      if (!Array.isArray(results) || !results.length) {
         const url = cat.query === "trending"
-          ? `/api/gifs/trending?limit=100`
-          : `/api/gifs/search?q=${encodeURIComponent(cat.query)}&limit=100`;
-        const response = await fetch(url);
-        if (!response.ok) return;
-        const data = await response.json();
-        results = data.data;
-        if (typeof gifCache !== 'undefined') gifCache.set(cacheKey, results);
+          ? `/api/gifs/trending?limit=1`
+          : `/api/gifs/search?q=${encodeURIComponent(cat.query)}&limit=1`;
+        results = await whisperFetchGifs(url);
       }
 
-      const first = results?.[0];
-      const thumb = first?.images?.fixed_height_small?.url || first?.images?.original?.url;
+      const thumb = whisperGifUrls(results[0]).preview;
       if (!thumb) return;
       whisperCategoryThumbCache.set(cat.query, thumb);
 
-    
       const tile = categoryRow.querySelector(`[data-cat-query="${cat.query}"]`);
-      if (tile) {
-        tile.style.background = `url('${thumb}') center/cover`;
-      }
+      if (tile) tile.style.background = `url("${thumb}") center/cover`;
     } catch (err) {
       console.warn(`Whisper thumbnail fetch failed for "${cat.query}":`, err);
     }
-  });
+  }));
 
-  whisperCategoryThumbsLoaded = true;
+  whisperCategoryThumbsLoading = false;
+  whisperCategoryThumbsLoaded = whisperCategoryThumbCache.size > 0; 
 }
 
 function wireWhisperGifPicker(btn) {
@@ -2197,13 +2461,21 @@ function wireWhisperGifPicker(btn) {
       renderPage();
     }
 
+    function setGridMsg(text) {
+      gridWrap.innerHTML = "";
+      const d = document.createElement("div");
+      d.style.cssText = "grid-column:1/-1; color:#72767d; font-size:12px; text-align:center; padding:24px 8px; line-height:1.5;";
+      d.textContent = text;
+      gridWrap.appendChild(d);
+      footer.style.display = "none";
+    }
+
     function renderPage() {
       const gifs = whisperGifPickerState.allResults;
       gridWrap.innerHTML = "";
 
-      if (!gifs || gifs.length === 0) {
-        gridWrap.innerHTML = '<div style="grid-column:1/-1; color:#72767d; font-size:12px; text-align:center; padding:24px 0;">No GIFs found</div>';
-        footer.style.display = "none";
+      if (!Array.isArray(gifs) || gifs.length === 0) {
+        setGridMsg("No GIFs found");
         return;
       }
 
@@ -2214,10 +2486,11 @@ function wireWhisperGifPicker(btn) {
       const start = whisperGifPickerState.page * WHISPER_GIFS_PER_PAGE;
       const pageItems = gifs.slice(start, start + WHISPER_GIFS_PER_PAGE);
 
+      let shown = 0;
       pageItems.forEach(gif => {
-        const previewUrl = gif.images?.fixed_height_small?.url || gif.images?.original?.url;
-        const fullUrl = gif.images?.original?.url;
+        const { preview: previewUrl, full: fullUrl } = whisperGifUrls(gif);
         if (!previewUrl || !fullUrl) return;
+        shown++;
 
         const item = document.createElement("div");
         item.style.cssText = `
@@ -2229,8 +2502,15 @@ function wireWhisperGifPicker(btn) {
         item.onmouseout = () => { item.style.transform = "scale(1)"; item.style.outline = "2px solid transparent"; };
 
         const img = document.createElement("img");
-        img.src = previewUrl;
+        img.referrerPolicy = "no-referrer";
         img.style.cssText = "width:100%; height:100%; object-fit:cover; display:block; pointer-events:none;";
+        img.onerror = () => {
+          console.warn("Whisper GIF preview failed to load:", previewUrl);
+          img.remove();
+          item.textContent = "✕";
+          item.style.cssText += "display:flex; align-items:center; justify-content:center; color:#555; font-size:16px;";
+        };
+        img.src = previewUrl;
         item.appendChild(img);
 
         item.onclick = () => {
@@ -2241,6 +2521,12 @@ function wireWhisperGifPicker(btn) {
 
         gridWrap.appendChild(item);
       });
+
+      if (shown === 0) {
+        console.warn("Whisper GIFs: couldn't find image URLs in result:", gifs[0]);
+        setGridMsg("Got results but couldn't read them (see console).");
+        return;
+      }
 
       pageLabel.textContent = `${whisperGifPickerState.page + 1}/${totalPages} (${gifs.length})`;
       footer.style.display = gifs.length > WHISPER_GIFS_PER_PAGE ? "flex" : "none";
@@ -2254,34 +2540,30 @@ function wireWhisperGifPicker(btn) {
 
     async function loadTrending() {
       const cacheKey = "__trending__";
-      if (typeof gifCache !== 'undefined' && gifCache.has(cacheKey)) {
-        renderGifs(gifCache.get(cacheKey));
-        return;
-      }
-      gridWrap.innerHTML = '<div style="grid-column:1/-1; color:#72767d; font-size:12px; text-align:center; padding:24px 0;">Loading trending GIFs...</div>';
+      const cached = typeof gifCache !== 'undefined' ? gifCache.get(cacheKey) : null;
+      if (Array.isArray(cached) && cached.length) { renderGifs(cached); return; }
+      setGridMsg("Loading trending GIFs...");
       try {
-        const res = await fetch(`/api/gifs/trending?limit=40`);
-        const data = await res.json();
-        if (typeof gifCache !== 'undefined') gifCache.set(cacheKey, data.data);
-        renderGifs(data.data);
-      } catch {
-        gridWrap.innerHTML = '<div style="grid-column:1/-1; color:#72767d; font-size:12px; text-align:center; padding:24px 0;">Failed to load trending GIFs.</div>';
+        const list = await whisperFetchGifs(`/api/gifs/trending?limit=40`);
+        if (list.length && typeof gifCache !== 'undefined') gifCache.set(cacheKey, list);
+        renderGifs(list);
+      } catch (err) {
+        console.error("Whisper trending GIFs failed:", err);
+        setGridMsg(`Failed to load trending GIFs (${err.message}).`);
       }
     }
 
     async function doSearch(query) {
-      if (typeof gifCache !== 'undefined' && gifCache.has(query)) {
-        renderGifs(gifCache.get(query));
-        return;
-      }
-      gridWrap.innerHTML = '<div style="grid-column:1/-1; color:#72767d; font-size:12px; text-align:center; padding:24px 0;">Searching...</div>';
+      const cached = typeof gifCache !== 'undefined' ? gifCache.get(query) : null;
+      if (Array.isArray(cached) && cached.length) { renderGifs(cached); return; }
+      setGridMsg("Searching...");
       try {
-        const res = await fetch(`/api/gifs/search?q=${encodeURIComponent(query)}&limit=100`);
-        const data = await res.json();
-        if (typeof gifCache !== 'undefined') gifCache.set(query, data.data);
-        renderGifs(data.data);
-      } catch {
-        gridWrap.innerHTML = '<div style="grid-column:1/-1; color:#72767d; font-size:12px; text-align:center; padding:24px 0;">Search failed. Try again.</div>';
+        const list = await whisperFetchGifs(`/api/gifs/search?q=${encodeURIComponent(query)}&limit=100`);
+        if (list.length && typeof gifCache !== 'undefined') gifCache.set(query, list);
+        renderGifs(list);
+      } catch (err) {
+        console.error("Whisper GIF search failed:", err);
+        setGridMsg(`Search failed (${err.message}). Try again.`);
       }
     }
 

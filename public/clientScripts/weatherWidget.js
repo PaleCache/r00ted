@@ -7,11 +7,14 @@
     refreshMinutes: 30,
     tempUnit: "celsius",
     windUnit: "kmh",
+    precipUnit: "mm",
   };
 
   let location = null;
   let settings = { ...defaults };
   let refreshTimer = null;
+  let lastDaily = null;
+  let selectedDay = null;
 
   function load(key, fallback) {
     try {
@@ -36,38 +39,109 @@
 
  
   const codes = {
-    0: ["Clear sky", "☀️"],
-    1: ["Mainly clear", "🌤️"],
-    2: ["Partly cloudy", "⛅"],
-    3: ["Overcast", "☁️"],
-    45: ["Fog", "🌫️"],
-    48: ["Rime fog", "🌫️"],
-    51: ["Light drizzle", "🌦️"],
-    53: ["Drizzle", "🌦️"],
-    55: ["Dense drizzle", "🌧️"],
-    56: ["Freezing drizzle", "🌧️"],
-    57: ["Freezing drizzle", "🌧️"],
-    61: ["Light rain", "🌧️"],
-    63: ["Rain", "🌧️"],
-    65: ["Heavy rain", "🌧️"],
-    66: ["Freezing rain", "🌧️"],
-    67: ["Freezing rain", "🌧️"],
-    71: ["Light snow", "🌨️"],
-    73: ["Snow", "🌨️"],
-    75: ["Heavy snow", "❄️"],
-    77: ["Snow grains", "❄️"],
-    80: ["Light showers", "🌦️"],
-    81: ["Showers", "🌧️"],
-    82: ["Violent showers", "⛈️"],
-    85: ["Snow showers", "🌨️"],
-    86: ["Heavy snow showers", "❄️"],
-    95: ["Thunderstorm", "⛈️"],
-    96: ["Thunderstorm w/ hail", "⛈️"],
-    99: ["Severe thunderstorm", "⛈️"],
+    0: ["Clear sky", "sun"],
+    1: ["Mainly clear", "partly"],
+    2: ["Partly cloudy", "partly"],
+    3: ["Overcast", "cloud"],
+    45: ["Fog", "fog"],
+    48: ["Rime fog", "fog"],
+    51: ["Light drizzle", "drizzle"],
+    53: ["Drizzle", "drizzle"],
+    55: ["Dense drizzle", "rain"],
+    56: ["Freezing drizzle", "drizzle"],
+    57: ["Freezing drizzle", "drizzle"],
+    61: ["Light rain", "rain"],
+    63: ["Rain", "rain"],
+    65: ["Heavy rain", "rain"],
+    66: ["Freezing rain", "rain"],
+    67: ["Freezing rain", "rain"],
+    71: ["Light snow", "snow"],
+    73: ["Snow", "snow"],
+    75: ["Heavy snow", "snow"],
+    77: ["Snow grains", "snow"],
+    80: ["Light showers", "drizzle"],
+    81: ["Showers", "rain"],
+    82: ["Violent showers", "storm"],
+    85: ["Snow showers", "snow"],
+    86: ["Heavy snow showers", "snow"],
+    95: ["Thunderstorm", "storm"],
+    96: ["Thunderstorm w/ hail", "storm"],
+    99: ["Severe thunderstorm", "storm"],
   };
 
   function describe(code) {
-    return codes[code] || ["Unknown", "❓"];
+    return codes[code] || ["Unknown", "unknown"];
+  }
+
+ 
+  const CLOUD_PATH = "M6.657 18c-2.572 0 -4.657 -2.007 -4.657 -4.483c0 -2.475 2.085 -4.482 4.657 -4.482c.393 -1.762 1.794 -3.2 3.675 -3.773c1.88 -.572 3.956 -.193 5.444 1c1.488 1.19 2.162 3.007 1.774 4.769h.99c1.913 0 3.463 1.56 3.463 3.486c0 1.927 -1.55 3.483 -3.463 3.483h-11.883";
+
+  function svgWrap(inner, size) {
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:block;flex-shrink:0;">${inner}</svg>`;
+  }
+
+
+  function wxIcon(kind, size = 24) {
+    const C = "#aeb4bd", S = "#ffc43d", B = "#5aa9ff";
+    const cloud = (t) => `<path stroke="${C}"${t ? ` transform="${t}"` : ""} d="${CLOUD_PATH}"/>`;
+    const sunRays = `<path d="M3 12h1m8-9v1m8 8h1m-9 8v1m-6.4-15.4l.7.7m12.1-.7l-.7.7m0 11.4l.7.7m-12.1-.7l-.7.7"/>`;
+    let inner;
+    switch (kind) {
+      case "sun":
+        inner = `<g stroke="${S}"><circle cx="12" cy="12" r="4"/>${sunRays}</g>`;
+        break;
+      case "partly":
+        inner = `<g stroke="${S}"><circle cx="8" cy="8" r="2.6"/><path d="M8 2.5v1M2.5 8h1M4.1 4.1l.7.7M11.9 4.1l-.7.7"/></g>` +
+                cloud("translate(4.5 4.5) scale(.8)");
+        break;
+      case "cloud":
+        inner = cloud();
+        break;
+      case "drizzle":
+        inner = cloud("translate(1.2 -1.5) scale(.9)") +
+                `<path stroke="${B}" d="M8 17.5l-.6 2M12.5 17.5l-.6 2M17 17.5l-.6 2"/>`;
+        break;
+      case "rain":
+        inner = cloud("translate(1.2 -1.5) scale(.9)") +
+                `<path stroke="${B}" d="M8 17l-1 3.5M12.5 17l-1 3.5M17 17l-1 3.5"/>`;
+        break;
+      case "snow":
+        inner = cloud("translate(1.2 -1.5) scale(.9)") +
+                `<path stroke="#cfe8ff" d="M8 17.5h.01M12 19.5h.01M16 17.5h.01M10 21h.01M14 21h.01"/>`;
+        break;
+      case "storm":
+        inner = cloud("translate(1.2 -1.5) scale(.9)") +
+                `<path stroke="#ffd54a" d="M13 15.5l-3 3.5h4l-3 3.5"/>`;
+        break;
+      case "fog":
+        inner = `<path stroke="${C}" d="M5 8h14M3 12h18M6 16h12M9 20h6"/>`;
+        break;
+      default:
+        inner = `<g stroke="${C}"><circle cx="12" cy="12" r="9"/><path d="M12 17v.01M12 13.5a2 2 0 1 0 -2 -2"/></g>`;
+    }
+    return svgWrap(inner, size);
+  }
+
+  
+  const UI_ICONS = {
+    thermo:    ['#ff7a59', '<path d="M10 13.5a4 4 0 1 0 4 0v-8.5a2 2 0 0 0 -4 0v8.5"/><path d="M10 9h4"/>'],
+    feels:     ['#ffa94d', '<path d="M10 13.5a4 4 0 1 0 4 0v-8.5a2 2 0 0 0 -4 0v8.5"/><path d="M17 7h2.5M17 11h2.5"/>'],
+    drop:      ['#5aa9ff', '<path d="M12 3.5c3 4 5.5 6.8 5.5 9.5a5.5 5.5 0 0 1 -11 0c0 -2.7 2.5 -5.5 5.5 -9.5z"/>'],
+    snowflake: ['#cfe8ff', '<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6 -9"/>'],
+    umbrella:  ['#5aa9ff', '<path d="M4 12a8 8 0 0 1 16 0z"/><path d="M12 12v6a2 2 0 0 1 -4 0"/>'],
+    clock:     ['#aab0b8', '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'],
+    wind:      ['#aab0b8', '<path d="M5 8h8.5a2.5 2.5 0 1 0 -2.34 -3.24"/><path d="M3 12h15.5a2.5 2.5 0 1 1 -2.34 3.24"/><path d="M4 16h5.5a2.5 2.5 0 1 1 -2.34 3.24"/>'],
+    gust:      ['#aab0b8', '<path d="M3 9h9a2.5 2.5 0 1 0 -2.5 -2.5"/><path d="M3 14h14a2.5 2.5 0 1 1 -2.5 2.5"/>'],
+    uv:        ['#ffc43d', '<circle cx="12" cy="12" r="4"/><path d="M3 12h1m8-9v1m8 8h1m-9 8v1m-6.4-15.4l.7.7m12.1-.7l-.7.7m0 11.4l.7.7m-12.1-.7l-.7.7"/>'],
+    sunrise:   ['#ffb347', '<path d="M2 18h20"/><path d="M6 18a6 6 0 0 1 12 0"/><path d="M12 7v2M4.9 10.9l1.4 1.4M19.1 10.9l-1.4 1.4"/>'],
+    cloudsun:  ['#aeb4bd', '<circle cx="8" cy="8" r="2.6" stroke="#ffc43d"/><path d="M8 2.5v1M2.5 8h1M4.1 4.1l.7.7M11.9 4.1l-.7.7" stroke="#ffc43d"/><path transform="translate(4.5 4.5) scale(.8)" d="' + CLOUD_PATH + '"/>'],
+    gear:      ['currentColor', '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>'],
+    refresh:   ['currentColor', '<path d="M21 12a9 9 0 1 1 -9 -9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>'],
+  };
+
+  function ico(name, size = 16) {
+    const [color, inner] = UI_ICONS[name] || ['currentColor', ''];
+    return svgWrap(`<g stroke="${color}">${inner}</g>`, size);
   }
 
   function temp(c) {
@@ -86,6 +160,50 @@
     if (val == null) return "-";
     const label = settings.windUnit === "mph" ? "mph" : settings.windUnit === "ms" ? "m/s" : "km/h";
     return Math.round(val) + " " + label;
+  }
+
+  function precipUnitParam() {
+    return settings.precipUnit === "inch" ? "inch" : "mm";
+  }
+
+  function precipAmt(v) {
+    if (v == null) return "-";
+    const inch = settings.precipUnit === "inch";
+    const r = +Number(v).toFixed(inch ? 2 : 1);
+    return (r === 0 ? "0" : String(r)) + (inch ? " in" : " mm");
+  }
+
+  function snowAmt(v) {
+    if (v == null) return "-";
+    const inch = settings.precipUnit === "inch";
+    const r = +Number(v).toFixed(inch ? 2 : 1);
+    return (r === 0 ? "0" : String(r)) + (inch ? " in" : " cm");
+  }
+
+  function roundedPrecip(v) {
+    return +Number(v || 0).toFixed(settings.precipUnit === "inch" ? 2 : 1);
+  }
+
+  function compass(deg) {
+    if (deg == null) return "";
+    const pts = ["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"];
+    return pts[Math.round(deg / 22.5) % 16];
+  }
+
+  function uvLabel(v) {
+    if (v == null) return "-";
+    const n = Math.round(v * 10) / 10;
+    const word = v < 3 ? "Low" : v < 6 ? "Moderate" : v < 8 ? "High" : v < 11 ? "Very high" : "Extreme";
+    return `${n} · ${word}`;
+  }
+
+  function clock(str) {
+    if (!str) return "-";
+    return new Date(str).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  }
+
+  function fullDay(dateStr) {
+    return new Date(dateStr + "T00:00:00").toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
   }
 
   function dayName(dateStr, i) {
@@ -153,6 +271,9 @@
         pointer-events: none;
       }
       #weatherModal .weather-header h3 {
+        display: flex;
+        align-items: center;
+        gap: 8px;
         margin: 0;
         font-size: 15px;
         color: #fff;
@@ -282,10 +403,11 @@
         border-radius: 12px;
         padding: 18px 20px;
       }
-      #weatherModal .weather-hero .hero-icon { font-size: 48px; line-height: 1; }
+      #weatherModal .weather-hero .hero-icon { display: flex; line-height: 1; }
       #weatherModal .weather-hero .hero-temp { font-size: 34px; font-weight: 800; }
       #weatherModal .weather-hero .hero-desc { font-size: 13px; color: #b9bbbe; margin-top: 2px; }
       #weatherModal .weather-hero .hero-right { text-align: right; }
+      #weatherModal .weather-hero-stats span { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
       #weatherModal .weather-hero-stats {
         display: flex;
         flex-direction: column;
@@ -317,7 +439,7 @@
         color: #949ba4;
         font-weight: 600;
       }
-      #weatherModal .forecast-day .fd-icon { font-size: 20px; }
+      #weatherModal .forecast-day .fd-icon { display: flex; }
       #weatherModal .forecast-day .fd-hi { font-size: 12px; color: #fff; font-weight: 700; }
       #weatherModal .forecast-day .fd-lo { font-size: 11px; color: #6b6e74; }
 
@@ -362,6 +484,62 @@
         color: #6b6e74;
       }
       #weatherModal .weather-current-tower strong { color: #dcddde; }
+
+      #weatherModal .forecast-day {
+        cursor: pointer;
+        outline: none;
+        transition: border-color 0.15s, background 0.15s;
+      }
+      #weatherModal .forecast-day:hover { border-color: #3a3c42; background: #16171a; }
+      #weatherModal .forecast-day:focus-visible { border-color: #fff; }
+      #weatherModal .forecast-day.selected { border-color: #FF0000; background: #1a1a1c; }
+      #weatherModal .forecast-day .fd-pop { font-size: 10px; color: #5aa9ff; min-height: 12px; display: flex; align-items: center; gap: 2px; }
+
+      @keyframes wxDetailIn {
+        from { opacity: 0; transform: translateY(-4px); }
+        to   { opacity: 1; transform: none; }
+      }
+      #weatherModal .weather-day-detail {
+        background: #111214;
+        border: 1px solid #232529;
+        border-radius: 12px;
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        animation: wxDetailIn 0.18s ease-out;
+      }
+      #weatherModal .dd-head { display: flex; align-items: center; gap: 12px; }
+      #weatherModal .dd-icon { display: flex; line-height: 1; }
+      #weatherModal .dd-title { font-size: 15px; font-weight: 700; color: #fff; }
+      #weatherModal .dd-sub { font-size: 12px; color: #949ba4; }
+      #weatherModal .dd-summary {
+        font-size: 13px;
+        color: #dcddde;
+        background: #0b0b0c;
+        border-left: 3px solid #FF0000;
+        border-radius: 6px;
+        padding: 8px 10px;
+        line-height: 1.4;
+      }
+      #weatherModal .dd-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+        gap: 8px;
+      }
+      #weatherModal .dd-tile {
+        background: #17181b;
+        border: 2px solid #232529;
+        border-radius: 10px;
+        padding: 10px 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        min-width: 0;
+      }
+      #weatherModal .dd-label { font-size: 11px; color: #949ba4; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+      #weatherModal .dd-value { font-size: 15px; font-weight: 700; color: #fff; }
+      #weatherModal .dd-tile.dim .dd-value { color: #6b6e74; }
     `;
     document.head.appendChild(s);
   }
@@ -397,11 +575,11 @@
       <div class="weather-modal-box" id="weatherModalBox">
         <div class="weather-header" id="weatherDragHandle">
           <div class="weather-header-left">
-            <h3>🌤️ Weather</h3>
+            <h3>${ico("cloudsun", 20)} Weather</h3>
           </div>
           <div class="weather-header-actions">
-            <button class="weather-icon-btn" id="weatherSettingsBtn" title="Settings">⚙</button>
-            <button class="weather-icon-btn" id="weatherRefreshBtn" title="Refresh">⟳</button>
+            <button class="weather-icon-btn" id="weatherSettingsBtn" title="Settings">${ico("gear", 16)}</button>
+            <button class="weather-icon-btn" id="weatherRefreshBtn" title="Refresh">${ico("refresh", 16)}</button>
             <button class="weather-close" id="weatherModalCloseBtn">×</button>
           </div>
         </div>
@@ -439,6 +617,7 @@
             </div>
 
             <div class="weather-forecast" id="weatherForecast"></div>
+            <div class="weather-day-detail" id="weatherDayDetail" style="display:none;"></div>
           </div>
 
           <div class="weather-footer-actions">
@@ -477,6 +656,15 @@
               <option value="kmh">km/h</option>
               <option value="mph">mph</option>
               <option value="ms">m/s</option>
+            </select>
+          </div>
+          <div class="weather-settings-row">
+            <div class="weather-settings-group" style="flex:1;">
+              <label>Rain / snow</label>
+            </div>
+            <select id="settingPrecipUnit">
+              <option value="mm">mm / cm</option>
+              <option value="inch">inches</option>
             </select>
           </div>
           <div class="weather-privacy-note" style="margin-top:4px;">
@@ -634,6 +822,7 @@ function applyPosition() {
     document.getElementById("settingRefreshInterval").value = String(settings.refreshMinutes);
     document.getElementById("settingTempUnit").value = settings.tempUnit;
     document.getElementById("settingWindUnit").value = settings.windUnit;
+    document.getElementById("settingPrecipUnit").value = settings.precipUnit;
     document.getElementById("weatherBodyCurrent").style.display = "none";
     document.getElementById("weatherBodySettings").style.display = "flex";
     document.getElementById("weatherBodySettings").style.flexDirection = "column";
@@ -649,6 +838,7 @@ function applyPosition() {
     settings.refreshMinutes = parseInt(document.getElementById("settingRefreshInterval").value, 10);
     settings.tempUnit = document.getElementById("settingTempUnit").value;
     settings.windUnit = document.getElementById("settingWindUnit").value;
+    settings.precipUnit = document.getElementById("settingPrecipUnit").value;
     save(SETTINGS_KEY, settings);
     scheduleRefresh();
     if (location) getWeather(location);
@@ -723,6 +913,8 @@ function applyPosition() {
   function clearTower() {
     clear(LOC_KEY);
     location = null;
+    selectedDay = null;
+    lastDaily = null;
     document.getElementById("weatherResults").style.display = "none";
     status("Tower cleared.");
     stopRefresh();
@@ -734,8 +926,10 @@ function applyPosition() {
       const url =
         `https://api.open-meteo.com/v1/forecast?latitude=${loc.lat}&longitude=${loc.lon}` +
         `&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m` +
-        `&daily=weather_code,temperature_2m_max,temperature_2m_min` +
-        `&wind_speed_unit=${windUnitParam()}&timezone=auto&forecast_days=7`;
+        `&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min` +
+        `,precipitation_sum,rain_sum,showers_sum,snowfall_sum,precipitation_hours,precipitation_probability_max` +
+        `,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,uv_index_max,sunrise,sunset` +
+        `&wind_speed_unit=${windUnitParam()}&precipitation_unit=${precipUnitParam()}&timezone=auto&forecast_days=7`;
       const res = await fetch(url);
       if (!res.ok) throw new Error("forecast failed");
       const data = await res.json();
@@ -752,30 +946,119 @@ function applyPosition() {
     const [label, icon] = describe(cur.weather_code);
 
     document.getElementById("weatherTowerLabel").innerHTML = `Tower: <strong>${loc.name}</strong>`;
-    document.getElementById("wxHeroIcon").textContent = icon;
+    document.getElementById("wxHeroIcon").innerHTML = wxIcon(icon, 52);
     document.getElementById("wxHeroTemp").textContent = temp(cur.temperature_2m);
     document.getElementById("wxHeroDesc").textContent = label;
     document.getElementById("wxFeels").textContent = `Feels like ${temp(cur.apparent_temperature)}`;
-    document.getElementById("wxHumidity").textContent = `💧 ${cur.relative_humidity_2m}% humidity`;
-    document.getElementById("wxWind").textContent = `💨 ${wind(cur.wind_speed_10m)} wind`;
+    document.getElementById("wxHumidity").innerHTML = `${ico("drop", 14)}<span>${cur.relative_humidity_2m}% humidity</span>`;
+    document.getElementById("wxWind").innerHTML = `${ico("wind", 14)}<span>${wind(cur.wind_speed_10m)} wind</span>`;
 
     const forecastEl = document.getElementById("weatherForecast");
     forecastEl.innerHTML = "";
     const daily = data.daily;
+    lastDaily = daily;
+    if (selectedDay != null && selectedDay >= daily.time.length) selectedDay = null;
+
     daily.time.forEach((dateStr, i) => {
       const [, dIcon] = describe(daily.weather_code[i]);
+      const prob = daily.precipitation_probability_max?.[i];
       const day = document.createElement("div");
-      day.className = "forecast-day";
+      day.className = "forecast-day" + (i === selectedDay ? " selected" : "");
+      day.dataset.index = String(i);
+      day.tabIndex = 0;
+      day.setAttribute("role", "button");
+      day.title = "Click for details";
       day.innerHTML = `
         <div class="fd-label">${dayName(dateStr, i)}</div>
-        <div class="fd-icon">${dIcon}</div>
+        <div class="fd-icon">${wxIcon(dIcon, 24)}</div>
         <div class="fd-hi">${temp(daily.temperature_2m_max[i])}</div>
         <div class="fd-lo">${temp(daily.temperature_2m_min[i])}</div>
+        <div class="fd-pop">${prob != null && prob >= 10 ? ico("drop", 10) + prob + "%" : ""}</div>
       `;
+      day.addEventListener("click", () => selectDay(i));
+      day.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectDay(i); }
+      });
       forecastEl.appendChild(day);
     });
 
+    renderDayDetail();
+
     document.getElementById("weatherResults").style.display = "flex";
+  }
+
+  function selectDay(i) {
+    selectedDay = selectedDay === i ? null : i;
+    document.querySelectorAll("#weatherForecast .forecast-day").forEach((el) => {
+      el.classList.toggle("selected", Number(el.dataset.index) === selectedDay);
+    });
+    renderDayDetail();
+  }
+
+  function daySummary(d, i) {
+    const rain = roundedPrecip((d.rain_sum?.[i] || 0) + (d.showers_sum?.[i] || 0));
+    const snow = roundedPrecip(d.snowfall_sum?.[i] || 0);
+    const prob = d.precipitation_probability_max?.[i];
+    const parts = [];
+    if (snow > 0) parts.push(`${snowAmt(d.snowfall_sum[i])} of snow expected`);
+    if (rain > 0) parts.push(`${precipAmt((d.rain_sum?.[i] || 0) + (d.showers_sum?.[i] || 0))} of rain expected`);
+    if (!parts.length) {
+      return prob != null && prob >= 30
+        ? `Little or no accumulation, but a ${prob}% chance of precipitation`
+        : "No rain or snow expected";
+    }
+    return parts.join(" and ") + (prob != null ? ` · ${prob}% chance` : "");
+  }
+
+  function dayTile(icon, label, value, dim) {
+    return `
+      <div class="dd-tile${dim ? " dim" : ""}">
+        <div class="dd-label">${ico(icon, 14)} ${label}</div>
+        <div class="dd-value">${value}</div>
+      </div>`;
+  }
+
+  function renderDayDetail() {
+    const el = document.getElementById("weatherDayDetail");
+    if (!el) return;
+    if (selectedDay == null || !lastDaily) {
+      el.style.display = "none";
+      el.innerHTML = "";
+      return;
+    }
+
+    const d = lastDaily;
+    const i = selectedDay;
+    const [label, icon] = describe(d.weather_code[i]);
+    const rainRaw = (d.rain_sum?.[i] || 0) + (d.showers_sum?.[i] || 0);
+    const snowRaw = d.snowfall_sum?.[i] || 0;
+    const prob = d.precipitation_probability_max?.[i];
+    const hours = d.precipitation_hours?.[i];
+    const gustDir = compass(d.wind_direction_10m_dominant?.[i]);
+
+    el.innerHTML = `
+      <div class="dd-head">
+        <div class="dd-icon">${wxIcon(icon, 40)}</div>
+        <div>
+          <div class="dd-title">${i === 0 ? "Today · " : ""}${fullDay(d.time[i])}</div>
+          <div class="dd-sub">${label}</div>
+        </div>
+      </div>
+      <div class="dd-summary">${daySummary(d, i)}</div>
+      <div class="dd-grid">
+        ${dayTile("thermo", "High / Low", `${temp(d.temperature_2m_max[i])} / ${temp(d.temperature_2m_min[i])}`)}
+        ${dayTile("feels", "Feels like", `${temp(d.apparent_temperature_max?.[i])} / ${temp(d.apparent_temperature_min?.[i])}`)}
+        ${dayTile("drop", "Rain", precipAmt(rainRaw), roundedPrecip(rainRaw) === 0)}
+        ${dayTile("snowflake", "Snowfall", snowAmt(snowRaw), roundedPrecip(snowRaw) === 0)}
+        ${dayTile("umbrella", "Chance of precip", prob != null ? prob + "%" : "-", !prob)}
+        ${dayTile("clock", "Hours of precip", hours != null ? hours + " h" : "-", !hours)}
+        ${dayTile("wind", "Wind (max)", wind(d.wind_speed_10m_max?.[i]) + (gustDir ? " " + gustDir : ""))}
+        ${dayTile("gust", "Gusts (max)", wind(d.wind_gusts_10m_max?.[i]))}
+        ${dayTile("uv", "UV index", uvLabel(d.uv_index_max?.[i]))}
+        ${dayTile("sunrise", "Sunrise / Sunset", `${clock(d.sunrise?.[i])} / ${clock(d.sunset?.[i])}`)}
+      </div>
+    `;
+    el.style.display = "flex";
   }
 
   function scheduleRefresh() {
